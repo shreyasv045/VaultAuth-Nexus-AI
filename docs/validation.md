@@ -1,0 +1,37 @@
+# Publication validation — 2026-12-29
+
+Current checks apply to the source prepared for publication. Historical records in the application folder are explicitly historical. Passing tests do not establish biometric accuracy or spoof resistance.
+
+| Check | Result | Evidence and limits |
+|---|---|---|
+| TypeScript and Vite production build | PASS | Local build after public-brand text updates |
+| Frontend formatting | PASS | Prettier check across src; one existing file reformatted |
+| Frontend lint | NOT AVAILABLE | No ESLint script configured; TypeScript and formatting checked |
+| Backend synthetic/API suite | PASS | 67 tests in Linux Docker with mongomock |
+| Real MongoDB integration | PASS | Same 67 tests against disposable vaultauth_test_* databases; fixtures delete only their own DBs |
+| Dependency consistency | PASS | pip check in test container; local pip check also passed |
+| Native macOS backend suite | BLOCKED | SciPy 1.15.2 native Mach-O loader error; reinstalling same version did not resolve it. Linux Docker suite passes |
+| Python syntax | PASS | AST parsing of all 67 source/test/script Python files |
+| Docker configuration / build | PASS | Fresh Docker build/start completed; frontend proxy reaches READY backend; pip check passes |
+| Running API/database/models | PASS | Health reported database, ECAPA, ASR and face READY |
+| Real speech inference | PASS | Real normalized 192-D ECAPA output and Whisper phrase match on official public example; no enrollment |
+| Face verification | PARTIAL | Real models load; synthetic identity/movement/continuity tests pass; live personal camera accuracy unverified |
+| Gesture and behaviour | PASS (logic) | DTW, motion, anomaly scoring, encrypted baseline and policy tests; live hardware usability unverified |
+| Fusion, sessions and step-up | PASS (logic) | Required gates, account isolation, expiry, revocation and step-up tests |
+| Evaluation utilities | PASS (fixtures) | Calibration reports/plots and research metric tests; no real-data biometric results |
+| Privacy and large-file review | PASS for publication candidates | Source/config/docs only; local environment, weights, databases, data and dependencies excluded |
+| Secret scan | PASS for staged source | Gitleaks 8.30.1 checksum verified; staged-source scan found no leaks; local environment secrets separately detected, confirmed ignored and absent from staged blobs |
+| Git history | EMPTY before publication | Existing main branch had no commits or remote; no old history to expose/rewrite |
+| Screenshots/live sensors | NOT RUN | No new screenshots, microphone or personal-camera captures included |
+| Full dependency vulnerability audit | NOT RUN | Historical advisory notes retained; no current vulnerability-free claim |
+| Fresh remote clone / GitHub push | PENDING | Recorded after publication; do not interpret as completed yet |
+
+## Changes made during preparation
+
+Added repository-level documentation, current architecture/module inventory, API reference, privacy, evaluation and installation guides, contribution/security/third-party notices, and lightweight CI. Preserved the application's directory, dependency pins, lockfile, data volumes and model caches. Display branding changed to VaultAuth Nexus AI; underlying service IDs remain compatible.
+
+Expanded Git/Docker exclusions and corrected stale X1 documentation about face and continuous monitoring. Test settings now clear matching host environment fields before construction: Docker's RESEARCH_ENABLED had contaminated two tests. Application authentication logic was not weakened or redesigned.
+
+## Remaining validation
+
+A representative consented participant study, measured FAR/FRR/EER, demographic/accessibility assessment, trained research checkpoints, validated neural anti-spoofing, and production deployment assessment remain outstanding. Do not present synthetic tests or model readiness as those results.

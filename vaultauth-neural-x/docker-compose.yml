@@ -1,0 +1,47 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  face-model-setup:
+    build: ./backend
+    image: vaultauth-neural-x-backend:latest
+    command: ["python", "/app/download_face_models.py", "--directory", "/app/pretrained_models"]
+    volumes:
+      - model-cache:/app/pretrained_models
+  backend:
+    build: ./backend
+    image: vaultauth-neural-x-backend:latest
+    env_file: ./backend/.env
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017
+      MODEL_DIRECTORY: /app/pretrained_models
+    volumes:
+      - model-cache:/app/pretrained_models
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      face-model-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 600s
+      retries: 5
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - backend
+volumes:
+  mongo-data:
+  model-cache:

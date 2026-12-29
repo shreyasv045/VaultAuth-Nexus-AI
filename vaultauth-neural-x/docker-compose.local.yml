@@ -1,0 +1,5 @@
+# Optional MongoDB-only service for a locally running Python backend.
+services:
+  mongodb:
+    ports:
+      - "127.0.0.1:27017:27017"
