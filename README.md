@@ -89,16 +89,20 @@ Behaviour affects post-login session risk; it is not required by ordinary login 
 
 ## Enrollment and authentication
 
+### Enrollment
+
 ```mermaid
-flowchart LR
+flowchart TD
     Consent[Account details and consent] --> Voice[Five voice samples]
     Voice --> Gesture[Three dynamic gestures]
     Gesture --> Face{Face consent?}
     Face -->|Yes| Capture[Three face captures]
     Face -->|No| Review[Review]
     Capture --> Review
-    Review --> Store[Encrypted templates and account activation]
+    Review --> Store[Encrypt templates and activate account]
 ```
+
+### Authentication
 
 ```mermaid
 flowchart TD
