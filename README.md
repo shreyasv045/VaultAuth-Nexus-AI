@@ -140,9 +140,9 @@ On Windows with Docker Desktop use **py scripts/generate_env.py**. Linux uses Do
 
 Speaker and face matching use normalized embeddings and cosine similarity:
 
-$$
-\operatorname{cos}(A,B)=\frac{A\cdot B}{\|A\|\|B\|}
-$$
+```math
+\cos(\theta)=\frac{A\cdot B}{\|A\|\,\|B\|}
+```
 
 Gesture matching aligns temporal sequences with DTW. Behaviour uses Isolation Forest plus robust deviation. Fusion uses fixed weights and explicit gates followed by rule-based risk adjustment. Its confidence value is an **uncalibrated index**.
 
