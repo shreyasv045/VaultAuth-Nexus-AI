@@ -25,10 +25,13 @@ class VoiceAntiSpoofService:
             raise ValueError("Unsupported anti-spoof model contract")
         if sha256(model_path.read_bytes()).hexdigest() != spec["sha256"]:
             raise ValueError("Anti-spoof checkpoint checksum mismatch")
+        version = spec["version"]
+        if not isinstance(version, str) or not version.strip():
+            raise ValueError("Missing anti-spoof model version")
         self.model = ort.InferenceSession(
             str(model_path), providers=["CPUExecutionProvider"]
         )
-        self.version = spec["version"]
+        self.version = version
 
     def predict(self, wave):
         if self.model is None:

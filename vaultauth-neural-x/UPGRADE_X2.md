@@ -24,4 +24,4 @@ The [validation record](../docs/validation.md) distinguishes automated checks, e
 - Active face actions are left/right turn and move closer, not blink tracking or certified presentation-attack detection.
 - Assurance selection and robustness/drift/ablation are research utilities. Automatic production policy replacement and template adaptation are not enabled.
 - Whisper runs with CPU int8 inference. There is no general model quantization workflow, iris or passkey login, federated training or formal certification.
-- Monitoring is opt-in. Browser capture stops when the page unmounts. Explicitly stopping monitoring also disables the session flag. Physical-sensor usability requires live user validation.
+- Monitoring is opt-in. Browser capture stops when the page unmounts. Navigation requests deactivation for the current activation. An explicit stop also disables the session flag. Physical-sensor usability requires live user validation.

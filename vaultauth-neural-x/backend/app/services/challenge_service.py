@@ -34,15 +34,21 @@ NOUNS = (
 )
 
 
-def issue(db, owner, kind, seconds):
+def issue(db, owner, kind, seconds, *, deadline=None):
+    issued = now()
+    expires = issued + timedelta(seconds=seconds)
+    if deadline is not None:
+        expires = min(expires, deadline)
+        if expires <= issued:
+            raise HTTPException(400, "Attempt expired. Start again.")
     record = {
         "_id": secrets.token_urlsafe(24),
         "owner": owner,
         "kind": kind,
         "nonce": secrets.token_urlsafe(24),
-        "expiresAt": now() + timedelta(seconds=seconds),
+        "expiresAt": expires,
         "used": False,
-        "issuedAt": now(),
+        "issuedAt": issued,
     }
     if kind == "voice":
         # Six spoken digits provide more entropy; numbers spoken individually improve ASR.

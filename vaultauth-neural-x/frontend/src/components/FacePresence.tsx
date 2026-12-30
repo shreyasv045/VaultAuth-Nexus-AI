@@ -31,14 +31,15 @@ export function FacePresence({
         }
         video.current!.srcObject = stream;
         await video.current!.play();
+        if (stopped) return;
         setStatus("ACTIVE — transient frame every 30 seconds");
         timer = window.setInterval(async () => {
           if (!video.current || stopped) return;
-          const canvas = document.createElement("canvas");
-          canvas.width = 320;
-          canvas.height = 240;
-          canvas.getContext("2d")!.drawImage(video.current, 0, 0, 320, 240);
           try {
+            const canvas = document.createElement("canvas");
+            canvas.width = 320;
+            canvas.height = 240;
+            canvas.getContext("2d")!.drawImage(video.current, 0, 0, 320, 240);
             const r = await api("/session/presence", {
               method: "POST",
               body: JSON.stringify({
@@ -46,14 +47,16 @@ export function FacePresence({
                 image: canvas.toDataURL("image/jpeg", 0.7).split(",")[1],
               }),
             });
+            if (stopped) return;
             setStatus(r.presence);
             callback.current(r);
           } catch (e) {
-            setStatus((e as Error).message);
+            if (!stopped) setStatus((e as Error).message);
           }
         }, 30000);
       } catch (e) {
-        setStatus((e as Error).message);
+        stream?.getTracks().forEach((t) => t.stop());
+        if (!stopped) setStatus((e as Error).message);
       }
     };
     void start();

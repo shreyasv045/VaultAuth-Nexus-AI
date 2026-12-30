@@ -84,7 +84,13 @@ def challenge(kind: str, request: Request, x_enrollment_token: str = Header()):
         raise HTTPException(404, "Unknown challenge")
     if kind == "face" and not record.get("faceConsent"):
         raise HTTPException(400, "Face consent required")
-    return challenges.issue(ctx.db, record["_id"], kind, ctx.settings.challenge_seconds)
+    return challenges.issue(
+        ctx.db,
+        record["_id"],
+        kind,
+        ctx.settings.challenge_seconds,
+        deadline=record["expiresAt"],
+    )
 
 
 @router.post("/voice")

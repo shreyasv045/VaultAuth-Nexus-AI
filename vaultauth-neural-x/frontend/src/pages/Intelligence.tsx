@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useState, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ResponsiveContainer,
   LineChart,
@@ -9,7 +9,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
-import { api, type Challenge } from "../services/api";
+import { api, ApiError, type Challenge } from "../services/api";
 import { FaceCapture, type FaceFrame } from "../components/FaceCapture";
 import { FacePresence } from "../components/FacePresence";
 import { useBehavior } from "../hooks/useBehavior";
@@ -25,6 +25,38 @@ const destinations = [
 ];
 export default function Intelligence() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const active = useRef(false);
+  const activation = useRef<string | null>(null);
+  const [intervalSeconds, setIntervalSeconds] = useState(30);
+  function releaseMonitoring() {
+    const id = activation.current;
+    if (!id) return;
+    activation.current = null;
+    void api("/session/monitoring", {
+      method: "POST",
+      keepalive: true,
+      body: JSON.stringify({ enabled: false, activation: id }),
+    }).catch(() => {});
+  }
+  function handleError(e: unknown) {
+    if (!active.current) return;
+    if (e instanceof ApiError && e.status === 401) {
+      navigate("/login", { replace: true });
+      return;
+    }
+    if (e instanceof ApiError && e.status === 403) {
+      setMonitor(false);
+      setEnrolling(false);
+      void api("/session/current")
+        .then((r) => {
+          if (active.current && r.session.stepUpRequired)
+            navigate("/login?stepup=1", { replace: true });
+        })
+        .catch(() => {});
+    }
+    setError((e as Error).message);
+  }
   const [presence, setPresence] = useState(false);
   const [labInput, setLabInput] = useState<any>(null);
   const [threshold, setThreshold] = useState(0.5);
@@ -42,6 +74,15 @@ export default function Intelligence() {
     [challenge, setChallenge] = useState<Challenge | null>(null),
     [busy, setBusy] = useState(false),
     [lab, setLab] = useState<any>(null);
+  function applyObservation(result: any) {
+    if (result.recommendedAction === "TERMINATE_SESSION") {
+      setMonitor(false);
+      navigate("/login", { replace: true });
+      return;
+    }
+    if (result.recommendedAction === "STEP_UP") setMonitor(false);
+    setSession((s: any) => ({ ...s, ...result }));
+  }
   async function refresh() {
     try {
       const model = await api("/model-health");
@@ -64,67 +105,86 @@ export default function Intelligence() {
       setHistory(h.reverse());
       setDecisions(d);
     } catch (e) {
-      setError((e as Error).message);
+      handleError(e);
     }
   }
   useEffect(() => {
+    active.current = true;
     void refresh();
-    if (pathname === "/model-monitoring") return;
+    if (pathname === "/model-monitoring")
+      return () => {
+        active.current = false;
+      };
+    const leave = () => {
+      setMonitor(false);
+      setPresence(false);
+      setEnrolling(false);
+      releaseMonitoring();
+    };
+    window.addEventListener("pagehide", leave);
     const stream = new EventSource("/api/v2/events", { withCredentials: true });
     stream.onmessage = (e) => {
       setEvents((old) => [JSON.parse(e.data), ...old].slice(0, 50));
     };
     stream.addEventListener("session-ended", () => {
       setMonitor(false);
-      setError("Session ended. Sign in again.");
+      if (active.current) navigate("/login", { replace: true });
       stream.close();
     });
-    return () => stream.close();
+    return () => {
+      active.current = false;
+      stream.close();
+      window.removeEventListener("pagehide", leave);
+      releaseMonitoring();
+    };
   }, [pathname]);
   useEffect(() => {
-    setMonitor(false);
-    setEnrolling(false);
-    setChallenge(null);
-  }, [pathname]);
-  useBehavior(monitor || enrolling, enrolling ? 10 : 30, async (data) => {
-    try {
-      const result = await api(
-        enrolling ? "/behavior/enrollment/sample" : "/session/signals",
-        { method: "POST", body: JSON.stringify(data) },
-      );
-      if (enrolling) {
-        setNotice(`Behavior baseline: ${result.count}/20 windows accepted.`);
-        if (result.ready) {
-          setEnrolling(false);
-          setNotice(
-            "Behavior model ready. You can enable continuous monitoring.",
-          );
-          void refresh();
-        }
-      } else {
-        setSession((s: any) => ({ ...s, ...result }));
-        setHistory((h) =>
-          [...h, { timestamp: new Date().toISOString(), ...result }].slice(
-            -200,
-          ),
+    if (!monitor) setPresence(false);
+  }, [monitor]);
+  useBehavior(
+    monitor || enrolling,
+    enrolling ? 10.5 : intervalSeconds + 0.5,
+    async (data) => {
+      try {
+        const result = await api(
+          enrolling ? "/behavior/enrollment/sample" : "/session/signals",
+          { method: "POST", body: JSON.stringify(data) },
         );
-        if (
-          result.recommendedAction === "STEP_UP" ||
-          result.recommendedAction === "TERMINATE_SESSION"
-        )
+        if (!active.current) return;
+        if (enrolling) {
+          setNotice(`Behavior baseline: ${result.count}/20 windows accepted.`);
+          if (result.ready) {
+            setEnrolling(false);
+            setNotice(
+              "Behavior model ready. You can enable continuous monitoring.",
+            );
+            void refresh();
+          }
+        } else {
+          applyObservation(result);
+          setHistory((h) =>
+            [...h, { timestamp: new Date().toISOString(), ...result }].slice(
+              -200,
+            ),
+          );
+        }
+      } catch (e) {
+        if (e instanceof ApiError && [401, 403, 409].includes(e.status)) {
           setMonitor(false);
+          setEnrolling(false);
+          releaseMonitoring();
+          handleError(e);
+        } else setNotice((e as Error).message);
       }
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  });
+    },
+  );
   async function run(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      handleError(e);
     } finally {
       setBusy(false);
     }
@@ -158,7 +218,7 @@ export default function Intelligence() {
   return (
     <>
       <PageTitle
-        eyebrow="VAULTAUTH NEURAL X2 / IDENTITY INTELLIGENCE"
+        eyebrow="VAULTAUTH NEXUS AI / IDENTITY INTELLIGENCE"
         title={destinations.find((d) => d[0] === pathname)?.[1] || "Settings"}
       >
         Adaptive multimodal security, measured signals, and explicit privacy
@@ -194,7 +254,7 @@ export default function Intelligence() {
               <strong className={m.status === "READY" ? "positive" : ""}>
                 {m.status}
               </strong>
-              <p>{m.version || "No trained checkpoint"}</p>
+              <p>{m.version || "No version available"}</p>
               <p>{m.device || "Device unavailable"}</p>
               {m.averageInferenceMs != null && (
                 <p>
@@ -237,7 +297,7 @@ export default function Intelligence() {
               <p>Collection stops when you leave this page.</p>
             </article>
           </section>
-          {continuous && (
+          {continuous && !session.stepUpRequired && (
             <section className="panel">
               <h2>Visible, consented monitoring</h2>
               <p>
@@ -269,11 +329,27 @@ export default function Intelligence() {
                 disabled={busy || enrolling}
                 onClick={() =>
                   run(async () => {
-                    await api("/session/monitoring", {
+                    const id = monitor
+                      ? activation.current
+                      : crypto.randomUUID();
+                    if (monitor) {
+                      setMonitor(false);
+                      setPresence(false);
+                    }
+                    const result = await api("/session/monitoring", {
                       method: "POST",
-                      body: JSON.stringify({ enabled: !monitor }),
+                      body: JSON.stringify({
+                        enabled: !monitor,
+                        activation: id,
+                      }),
                     });
-                    setMonitor(!monitor);
+                    activation.current = result.enabled ? id : null;
+                    if (!active.current) {
+                      releaseMonitoring();
+                      return;
+                    }
+                    setIntervalSeconds(result.intervalSeconds);
+                    setMonitor(result.enabled);
                   })
                 }
               >
@@ -291,14 +367,7 @@ export default function Intelligence() {
               </label>
               <FacePresence
                 enabled={monitor && presence}
-                onResult={(r) => {
-                  setSession((s: any) => ({ ...s, ...r }));
-                  if (
-                    r.recommendedAction === "STEP_UP" ||
-                    r.recommendedAction === "TERMINATE_SESSION"
-                  )
-                    setMonitor(false);
-                }}
+                onResult={applyObservation}
               />
               <label>
                 Practice typing (stays in this browser)
@@ -491,17 +560,28 @@ export default function Intelligence() {
               const file = e.target.files?.[0];
               if (file)
                 void run(async () => {
+                  setLab(null);
+                  setLabInput(null);
                   if (file.size > 500000)
                     throw new Error("Maximum file size is 500 KB");
                   const input = JSON.parse(await file.text());
+                  if (
+                    !input ||
+                    !Array.isArray(input.labels) ||
+                    !Array.isArray(input.scores) ||
+                    (input.threshold !== undefined &&
+                      typeof input.threshold !== "number")
+                  )
+                    throw new Error(
+                      "Supply labels, scores and an optional numeric threshold.",
+                    );
+                  const result = await api("/security-lab/evaluate", {
+                    method: "POST",
+                    body: JSON.stringify(input),
+                  });
                   setLabInput(input);
-                  setThreshold(input.threshold ?? 0.5);
-                  setLab(
-                    await api("/security-lab/evaluate", {
-                      method: "POST",
-                      body: JSON.stringify(input),
-                    }),
-                  );
+                  setThreshold(result.threshold);
+                  setLab(result);
                 });
             }}
           />

@@ -185,11 +185,13 @@ def retry_factor(attempt_id: str, body: RetryFactor, request: Request):
             {"owner": attempt_id, "kind": modality, "used": False},
             {"$set": {"used": True}},
         )
-        seconds = min(
+        challenge = challenges.issue(
+            ctx.db,
+            attempt_id,
+            modality,
             ctx.settings.challenge_seconds,
-            max(1, int((attempt["expiresAt"] - now()).total_seconds())),
+            deadline=attempt["expiresAt"],
         )
-        challenge = challenges.issue(ctx.db, attempt_id, modality, seconds)
         ctx.db.auth_attempts.update_one(
             {"_id": attempt_id, "state": "issuing"},
             {
@@ -215,6 +217,10 @@ def retry_factor(attempt_id: str, body: RetryFactor, request: Request):
 
 @router.post("/challenge")
 def start(body: Login, request: Request):
+    return begin_attempt(body, request)
+
+
+def begin_attempt(body: Login, request: Request, *, step_up_session=None):
     ctx = request.app.state.ctx
     ctx.require_models()
     user = ctx.db.users.find_one({"username": body.username, "status": "active"})
@@ -224,26 +230,29 @@ def start(body: Login, request: Request):
         )
     raise_if_locked(ctx, user["_id"])
     profile = ctx.db.biometric_profiles.find_one({"userId": user["_id"]})
-    if (
-        profile
-        and profile.get("faceRequired")
-        and (
-            ctx.face.model is None
-            or profile.get("faceModelVersion") != ctx.face.version
-        )
+    if not profile:
+        raise HTTPException(503, "Biometric profile unavailable.")
+    if profile.get("faceRequired") and (
+        ctx.face.model is None or profile.get("faceModelVersion") != ctx.face.version
     ):
         raise HTTPException(
             503, "Required face model unavailable or template migration required"
         )
-    if ctx.settings.antispoof_required and ctx.antispoof.model is None:
-        raise HTTPException(503, "Required voice anti-spoof model unavailable")
+    deadline = now() + timedelta(minutes=3)
+    if step_up_session:
+        deadline = min(
+            deadline,
+            step_up_session["expiresAt"],
+            step_up_session.get("stepUpDeadline", deadline),
+        )
     aid = secrets.token_urlsafe(32)
     ctx.db.auth_attempts.insert_one(
         {
             "_id": aid,
             "userId": user["_id"],
             "createdAt": now(),
-            "expiresAt": now() + timedelta(minutes=3),
+            "expiresAt": deadline,
+            **({"stepUpSession": step_up_session["_id"]} if step_up_session else {}),
             "state": "voice",
             "result": "PENDING",
             "gates": {},
@@ -252,7 +261,9 @@ def start(body: Login, request: Request):
     audit(ctx.db, "AUTH_STARTED", user["_id"], aid)
     return {
         "attemptId": aid,
-        **challenges.issue(ctx.db, aid, "voice", ctx.settings.challenge_seconds),
+        **challenges.issue(
+            ctx.db, aid, "voice", ctx.settings.challenge_seconds, deadline=deadline
+        ),
     }
 
 
@@ -313,7 +324,11 @@ def voice(
             (
                 "faceChallenge" if face_required else "gestureChallenge"
             ): challenges.issue(
-                ctx.db, attempt_id, next_kind, ctx.settings.challenge_seconds
+                ctx.db,
+                attempt_id,
+                next_kind,
+                ctx.settings.challenge_seconds,
+                deadline=attempt["expiresAt"],
             ),
         }
     except HTTPException as exc:
@@ -509,7 +524,11 @@ def face(attempt_id: str, body: FaceCapture, request: Request):
         return {
             "gates": gates,
             "gestureChallenge": challenges.issue(
-                ctx.db, attempt_id, "gesture", ctx.settings.challenge_seconds
+                ctx.db,
+                attempt_id,
+                "gesture",
+                ctx.settings.challenge_seconds,
+                deadline=attempt["expiresAt"],
             ),
         }
     except (ValueError, HTTPException) as exc:

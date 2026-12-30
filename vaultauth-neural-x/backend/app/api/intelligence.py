@@ -37,6 +37,11 @@ class Consent(StrictModel):
     enabled: bool
 
 
+class MonitoringConsent(Consent):
+    # Scope navigation cleanup to the activation that page owns.
+    activation: str | None = Field(default=None, min_length=16, max_length=80)
+
+
 @router.get("/session/current")
 def current(identity=Depends(require_session)):
     user, session = identity
@@ -61,18 +66,30 @@ def timeline(request: Request, identity=Depends(require_session)):
 
 
 @router.post("/session/monitoring")
-def monitoring(body: Consent, request: Request, identity=Depends(require_session)):
+def monitoring(
+    body: MonitoringConsent, request: Request, identity=Depends(require_session)
+):
     user, session = identity
-    request.app.state.ctx.db.sessions.update_one(
-        {"_id": session["_id"]},
-        {"$set": {"monitoringEnabled": body.enabled, "monitoringConsentAt": now()}},
-    )
+    ctx = request.app.state.ctx
+    query = {"_id": session["_id"], "revoked": False}
+    if body.activation and not body.enabled:
+        query["monitoringActivation"] = body.activation
+    changes = {
+        "monitoringEnabled": body.enabled,
+        "monitoringConsentAt": now(),
+        "monitoringActivation": body.activation if body.enabled else None,
+    }
+    if not ctx.db.sessions.update_one(query, {"$set": changes}).matched_count:
+        raise HTTPException(409, "Monitoring activation changed.")
     audit(
         request.app.state.ctx.db,
         "MONITORING_ENABLED" if body.enabled else "MONITORING_DISABLED",
         user["_id"],
     )
-    return {"enabled": body.enabled}
+    return {
+        "enabled": body.enabled,
+        "intervalSeconds": ctx.settings.continuous_interval_seconds,
+    }
 
 
 @router.post("/behavior/enrollment/start")
@@ -154,8 +171,8 @@ def signals(body: BehaviorWindow, request: Request, identity=Depends(require_ses
     if not session.get("monitoringEnabled"):
         raise HTTPException(403, "Continuous monitoring requires explicit opt-in")
     if (
-        session.get("lastSignalAt")
-        and (now() - session["lastSignalAt"]).total_seconds()
+        session.get("lastBehaviorAt")
+        and (now() - session["lastBehaviorAt"]).total_seconds()
         < ctx.settings.continuous_interval_seconds
     ):
         raise HTTPException(
@@ -171,19 +188,18 @@ def signals(body: BehaviorWindow, request: Request, identity=Depends(require_ses
                 ctx.cipher.decrypt(record["encryptedWindows"], user["_id"])
             )
         result = behavior.evaluate(ctx.behavior_cache[user["_id"]], body.model_dump())
-    return update(ctx, user, session, result)
+    return update(ctx, user, session, result, behavior_window=True)
 
 
 @router.post("/session/step-up")
 def step_up(request: Request, identity=Depends(require_session)):
-    from app.api.auth import start
+    from app.api.auth import begin_attempt
     from app.schemas import Login
 
     user, session = identity
     ctx = request.app.state.ctx
-    result = start(Login(username=user["username"]), request)
-    ctx.db.auth_attempts.update_one(
-        {"_id": result["attemptId"]}, {"$set": {"stepUpSession": session["_id"]}}
+    result = begin_attempt(
+        Login(username=user["username"]), request, step_up_session=session
     )
     audit(ctx.db, "STEP_UP_STARTED", user["_id"], result["attemptId"])
     return result
@@ -221,7 +237,11 @@ def delete_behavior(request: Request, identity=Depends(require_session)):
     ctx.db.behavior_profiles.delete_many({"userId": user["_id"]})
     ctx.behavior_cache.pop(user["_id"], None)
     ctx.db.sessions.update_many(
-        {"userId": user["_id"]}, {"$set": {"monitoringEnabled": False}}
+        {"userId": user["_id"]},
+        {
+            "$set": {"monitoringEnabled": False, "behaviorStatus": "UNAVAILABLE"},
+            "$unset": {"lastBehavior": "", "lastBehaviorAt": ""},
+        },
     )
     return {"deleted": True}
 
@@ -443,18 +463,7 @@ def presence(body: Presence, request: Request, identity=Depends(require_session)
         absent = 0
     except ValueError:
         absent = session.get("faceAbsentCount", 0) + 1
-    ctx.db.sessions.update_one(
-        {"_id": session["_id"]},
-        {
-            "$set": {
-                "faceAbsentCount": absent,
-                "lastPresenceAt": now(),
-                "presenceConsentAt": now(),
-            }
-        },
-    )
-    session["faceAbsentCount"] = absent
-    result = update(ctx, user, session, face_absent=absent >= 3)
+    result = update(ctx, user, session, presence_count=absent)
     return {
         "presence": "ABSENT_OR_LOW_QUALITY" if absent else "PRESENT",
         "consecutiveAbsences": absent,
@@ -497,7 +506,10 @@ def research_gesture(
         raise HTTPException(503, "Trained gesture checkpoint unavailable")
     from app.services.research_models import gesture_features
 
-    features = gesture_features([f.model_dump() for f in body.frames])
+    try:
+        features = gesture_features([f.model_dump() for f in body.frames])
+    except ValueError as exc:
+        raise HTTPException(400, "Invalid temporal landmarks") from exc
     embedding = ctx.learned_gesture.predict(features[None])[0]
     return {
         "embedding": embedding.tolist(),

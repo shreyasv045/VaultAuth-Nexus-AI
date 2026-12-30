@@ -24,6 +24,10 @@ class Context:
     model_metrics: dict = field(default_factory=dict)
 
     def require_models(self):
+        if self.settings.antispoof_required and (
+            not self.antispoof or self.antispoof.model is None
+        ):
+            raise HTTPException(503, "Required voice anti-spoof model unavailable")
         if self.speaker.model is None or self.speech.model is None:
             raise HTTPException(
                 503,

@@ -1,9 +1,19 @@
 from datetime import timedelta
+from fastapi import HTTPException
 from app.database import now
 from app.services.audit_service import audit
 
 
-def update(ctx, user, session, behavior=None, face_absent=False):
+def update(
+    ctx,
+    user,
+    session,
+    behavior=None,
+    face_absent=False,
+    *,
+    behavior_window=False,
+    presence_count=None,
+):
     reasons = []
     risk = float(session.get("initialRisk", 0))
     behavior = behavior or session.get("lastBehavior")
@@ -11,6 +21,8 @@ def update(ctx, user, session, behavior=None, face_absent=False):
         risk += behavior["anomalyScore"] * 70
         if behavior["status"] == "ANOMALOUS":
             reasons.append("Behavioral deviation from enrolled baseline")
+    if presence_count is not None:
+        session = {**session, "faceAbsentCount": presence_count}
     if face_absent or session.get("faceAbsentCount", 0) >= 3:
         risk += 25
         reasons.append("Repeated face absence")
@@ -41,9 +53,18 @@ def update(ctx, user, session, behavior=None, face_absent=False):
         "behaviorStatus": behavior["status"] if behavior else "UNAVAILABLE",
         "identityConfidence": round(max(0, 1 - risk / 100), 4),
         "activeAlerts": reasons,
-        "monitoringEnabled": session.get("monitoringEnabled", False),
     }
-    if behavior:
+    if presence_count is not None:
+        changes.update(
+            faceAbsentCount=presence_count,
+            lastPresenceAt=changes["lastSignalAt"],
+            presenceConsentAt=changes["lastSignalAt"],
+        )
+    if behavior_window:
+        changes["lastBehaviorAt"] = changes["lastSignalAt"]
+    if action in ("STEP_UP", "TERMINATE_SESSION"):
+        changes["monitoringEnabled"] = False
+    if behavior and presence_count is None:
         changes["lastBehavior"] = behavior
     if action == "STEP_UP":
         changes["stepUpRequired"] = True
@@ -52,9 +73,18 @@ def update(ctx, user, session, behavior=None, face_absent=False):
         )
     if action == "TERMINATE_SESSION":
         changes["revoked"] = True
-    ctx.db.sessions.update_one(
-        {"_id": session["_id"], "revoked": False}, {"$set": changes}
-    )
+    # Do not reapply a pending observation after monitoring stops.
+    expected = {
+        "_id": session["_id"],
+        "revoked": False,
+        "monitoringEnabled": session.get("monitoringEnabled", False),
+        "monitoringConsentAt": session.get("monitoringConsentAt"),
+        "monitoringActivation": session.get("monitoringActivation"),
+    }
+    if not ctx.db.sessions.update_one(expected, {"$set": changes}).matched_count:
+        raise HTTPException(
+            409, "Session or monitoring consent changed. Refresh the page."
+        )
     event = {
         "userId": user["_id"],
         "sessionId": session["_id"],

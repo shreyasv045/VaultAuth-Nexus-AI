@@ -1,4 +1,6 @@
 import logging
+import secrets
+from fastapi.openapi.docs import get_swagger_ui_html
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -108,10 +110,33 @@ def create_app(settings=None, db=None, speaker=None, speech=None):
         title="VaultAuth Nexus AI",
         version="2.0.0",
         lifespan=lifespan,
-        docs_url="/docs" if settings.app_env != "production" else None,
+        docs_url=None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.app_env != "production" else None,
     )
+    if settings.app_env != "production":
+
+        @app.get("/docs", include_in_schema=False)
+        def development_docs():
+            nonce = secrets.token_urlsafe(24)
+            page = get_swagger_ui_html(
+                openapi_url="/openapi.json",
+                title="VaultAuth Nexus AI API",
+                swagger_favicon_url="data:,",
+                swagger_ui_parameters={"validatorUrl": None},
+            )
+            # Authorize only the two script tags in FastAPI's generated HTML.
+            body = page.body.decode().replace("<script", f'<script nonce="{nonce}"')
+            from fastapi.responses import HTMLResponse
+
+            return HTMLResponse(
+                body,
+                headers={
+                    "Content-Security-Policy": f"default-src 'none'; frame-ancestors 'none'; connect-src 'self'; script-src 'nonce-{nonce}'; "
+                    "style-src https://cdn.jsdelivr.net 'unsafe-inline'; img-src data:;"
+                },
+            )
+
     app.state.ctx = ctx
     app.add_middleware(
         CORSMiddleware,

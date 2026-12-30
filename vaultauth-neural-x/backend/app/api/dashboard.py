@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, Response, Depends, HTTPException
 from app.security.sessions import require_session, COOKIE
 from app.services.audit_service import audit
 from app.schemas import DeleteAccount
+from app.services.multimodal_fusion_service import LOGIN_RISK_LIMIT
 
 router = APIRouter(tags=["account"])
 
@@ -134,7 +135,8 @@ def research(request: Request, identity=Depends(require_session)):
             "voice": ctx.settings.voice_threshold,
             "gesture": ctx.settings.gesture_threshold,
             "liveness": ctx.settings.liveness_threshold,
-            "risk": ctx.settings.risk_threshold,
+            "risk": LOGIN_RISK_LIMIT,
+            "face": ctx.settings.face_threshold,
         },
         "processingTimes": [
             {"timestamp": a["createdAt"], "timings": a["timings"]}

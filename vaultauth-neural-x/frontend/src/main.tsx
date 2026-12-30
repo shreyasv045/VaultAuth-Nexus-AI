@@ -88,7 +88,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/enroll" element={<Enrollment />} />
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Login key={location.search} />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/analytics" element={<Dashboard />} />
             {[
@@ -101,7 +101,11 @@ function App() {
               "settings/privacy",
               "settings",
             ].map((path) => (
-              <Route key={path} path={"/" + path} element={<Intelligence />} />
+              <Route
+                key={path}
+                path={"/" + path}
+                element={<Intelligence key={path} />}
+              />
             ))}
             <Route path="/research" element={<Research />} />
             {["architecture", "algorithms", "health", "privacy"].map((path) => (

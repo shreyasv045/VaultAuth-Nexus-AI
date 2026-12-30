@@ -205,7 +205,7 @@ export default function Information() {
         <p>
           Your username, display name, consent timestamp, session records and
           authentication events support account security. A hash of processed
-          audio is retained for up to one day to detect identical replays. No
+          audio expires after one day and is removed during database cleanup. No
           full embeddings are included in audit logs.
         </p>
         <h2>Your controls</h2>
@@ -231,9 +231,9 @@ export default function Information() {
         </p>
         <h2>Session authentication</h2>
         <p>
-          Both factors are checked at login. Continuous background
-          re-authentication is not implemented. Sessions expire after the
-          configured short lifetime.
+          Login checks voice, gesture and any enrolled face. Optional monitoring
+          on the Continuous Authentication page can require a new login or end
+          the session. Sessions also expire after the configured lifetime.
         </p>
       </div>
     </>
@@ -247,6 +247,7 @@ function Health() {
     try {
       setData(await api("/health"));
     } catch (e) {
+      setData(null);
       setError((e as Error).message);
     }
   }

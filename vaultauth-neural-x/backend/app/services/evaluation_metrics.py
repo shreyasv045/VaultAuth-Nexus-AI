@@ -24,7 +24,7 @@ def metrics(labels, scores, threshold=0.5):
         )
     predicted = s >= threshold
     tn, fp, fn, tp = confusion_matrix(y, predicted, labels=[0, 1]).ravel()
-    fpr, tpr, thresholds = roc_curve(y, s)
+    fpr, tpr, thresholds = roc_curve(y, s, drop_intermediate=False)
     i = int(np.argmin(np.abs(fpr - (1 - tpr))))
     return {
         "accuracy": float(accuracy_score(y, predicted)),

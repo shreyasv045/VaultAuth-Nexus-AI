@@ -53,7 +53,7 @@ Accuracy, precision, recall, F1, ROC-AUC, FAR, FRR, approximate EER, confusion m
 Unit tests establish software behavior, not biometric accuracy.
 
 ## Limitations
-Active face geometry and deterministic voice checks cannot reliably defeat advanced replay/deepfakes. Browser hand/behavior telemetry is untrusted. Confidence indexes are not calibrated probabilities. Face is optional for existing profiles until explicitly enrolled. Personal baselines require real activity. Monitoring is opt-in and page-scoped. A background tab can remain active. Leaving the page stops browser collection without clearing the server flag. No formal AAL certification is claimed.
+Active face geometry and deterministic voice checks cannot reliably defeat advanced replay/deepfakes. Browser hand/behavior telemetry is untrusted. Confidence indexes are not calibrated probabilities. Face is optional for existing profiles until explicitly enrolled. Personal baselines require real activity. Monitoring is opt-in and page-scoped. A background tab can remain active. Leaving the page stops browser collection and requests server deactivation. Delivery depends on connectivity. No formal AAL certification is claimed.
 
 ## Future work
 Validate compatible anti-spoof checkpoints, evaluate presentation attacks, collect representative consented datasets, calibrate learned fusion, extend active face actions, add attested sensors and WebAuthn, evaluate on-device processing and demographic/accessibility outcomes.

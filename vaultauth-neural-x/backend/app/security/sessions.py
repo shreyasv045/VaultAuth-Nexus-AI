@@ -32,7 +32,7 @@ def create_session(ctx, user_id, risk, response, request=None):
             "riskScore": risk.get("riskScore", 0),
             "identityConfidence": risk.get("identityConfidence"),
             "gates": risk.get("gates", {}),
-            "recommendedAction": "ALLOW",
+            "recommendedAction": risk.get("recommendedAction", "ALLOW"),
             "monitoringEnabled": False,
             "lastReauthentication": created,
             "behaviorStatus": "UNAVAILABLE",
@@ -71,7 +71,7 @@ def create_session(ctx, user_id, risk, response, request=None):
             "riskScore": risk.get("riskScore"),
             "riskLevel": risk["riskLevel"],
             "identityConfidence": risk.get("identityConfidence"),
-            "recommendedAction": "ALLOW",
+            "recommendedAction": risk.get("recommendedAction", "ALLOW"),
         }
     )
     audit(ctx.db, "SESSION_CREATED", user_id)

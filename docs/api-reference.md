@@ -25,7 +25,7 @@ The backend exposes 37 application routes under `/api/v2`. The frontend uses thi
 | GET | /api/v2/model-health | model health | Public |
 | GET | /api/v2/session/current | current | Session cookie |
 | GET | /api/v2/session/risk | timeline | Session cookie |
-| POST | /api/v2/session/monitoring | monitoring | Session cookie |
+| POST | /api/v2/session/monitoring | Enable or disable monitoring. An optional activation ID scopes cleanup to the matching activation. | Session cookie |
 | POST | /api/v2/behavior/enrollment/start | Start baseline | Session cookie and explicit consent |
 | POST | /api/v2/behavior/enrollment/sample | behavior sample | Session cookie |
 | POST | /api/v2/session/signals | Submit behaviour statistics | Session cookie and active monitoring |
@@ -44,6 +44,6 @@ The backend exposes 37 application routes under `/api/v2`. The frontend uses thi
 
 Research mode requires `RESEARCH_ENABLED=true` outside production. During step-up the session cookie grants access only to session status, risk history, events, step-up and logout. Factor submissions use the new attempt ID and challenge proof. A successful step-up replaces the previous session.
 
-See [request schemas](../vaultauth-neural-x/backend/app/schemas.py) and [intelligence routes](../vaultauth-neural-x/backend/app/api/intelligence.py). The native development backend serves `/openapi.json`. Its content security policy blocks the scripts needed by `/docs`. The default Docker proxy only forwards `/api/` to FastAPI.
+See [request schemas](../vaultauth-neural-x/backend/app/schemas.py) and [intelligence routes](../vaultauth-neural-x/backend/app/api/intelligence.py). The native development backend serves `/openapi.json`. Swagger UI at `/docs` uses a per-response script nonce and loads assets from jsDelivr. The default Docker proxy only forwards `/api/` to FastAPI.
 
 Do not publish real capabilities, biometric payloads or session cookies. Research numeric scores are not exposed as anonymous authentication feedback.

@@ -40,7 +40,7 @@ Collections include users, biometric_profiles, enrollments, auth_attempts, chall
 
 ## Operational boundaries
 
-Face identity matching is distinct from optional post-login face-presence detection. The latter checks a usable face, not the enrolled identity. Behaviour and presence signals feed session risk. The Continuous Authentication page removes browser listeners and stops camera capture on unmount. Leaving the page does not clear the server-side monitoring flag. The server recalculates risk on accepted signal or presence requests.
+Face identity matching is distinct from optional post-login face-presence detection. The latter checks a usable face, not the enrolled identity. Behaviour and presence signals feed session risk. The Continuous Authentication page removes browser listeners and stops camera capture on unmount. On exit the browser sends a best-effort stop request scoped to its activation. Camera and behaviour samples use separate interval checks. The server recalculates risk on accepted signal or presence requests.
 
 Authentication fusion does not use trained research models. Transformer and MLP classes plus dataset-driven training/checkpoint loading are real research code, but no trained weights or independent experimental results are included. The multimodal Transformer has no integrated training/runtime decision path.
 

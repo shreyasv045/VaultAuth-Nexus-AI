@@ -92,7 +92,7 @@ flowchart TD
 
 Voice and gesture are mandatory. Face verification becomes mandatory once enrolled. Behaviour affects session risk only after login.
 
-On the monitoring page, the browser attempts to submit statistics every 30 seconds. A new anomaly score requires a completed baseline and at least five key presses and 20 mouse movements in the window. Otherwise the server can reuse the previous score. Optional camera checks assess face presence and quality without comparing the face to the enrolled identity. Three consecutive missing or low-quality samples add risk. The server updates risk when it receives signals. Monitoring is limited to the page where the user enabled it.
+On the monitoring page, the browser attempts to submit statistics roughly every 30 seconds by default, following the configured server interval. A new anomaly score requires a completed baseline and at least five key presses and 20 mouse movements in the window. Otherwise the server can reuse the previous score. Optional camera checks assess face presence and quality without comparing the face to the enrolled identity. Three consecutive missing or low-quality samples add risk. The server updates risk when it receives signals. Monitoring is limited to the page where the user enabled it.
 
 ## Enrollment and authentication
 
@@ -160,7 +160,7 @@ Speaker and face matching use normalized embeddings and cosine similarity:
 \cos(\theta)=\frac{A\cdot B}{\|A\|\,\|B\|}
 ```
 
-Gesture matching aligns temporal sequences with DTW. Behaviour uses Isolation Forest plus robust deviation. [Login fusion](vaultauth-neural-x/backend/app/services/multimodal_fusion_service.py) gives each available identity score twice the weight of each phrase, quality or liveness score. It adds penalties for previous failures and disagreement between identity scores. Login requires all mandatory checks and risk below 50. The research view displays the legacy `RISK_THRESHOLD` setting, which does not control this decision. The confidence value is an **uncalibrated index**.
+Gesture matching aligns temporal sequences with DTW. Behaviour uses Isolation Forest plus robust deviation. [Login fusion](vaultauth-neural-x/backend/app/services/multimodal_fusion_service.py) gives each available identity score twice the weight of each phrase, quality or liveness score. It adds penalties for previous failures and disagreement between identity scores. Login requires all mandatory checks and risk below 50. The research view shows the active login cutoff. The legacy `RISK_THRESHOLD` setting does not control this decision. The confidence value is an **uncalibrated index**.
 
 [Session risk](vaultauth-neural-x/backend/app/services/session_intelligence.py) starts from login risk and considers behavioural deviation, repeated face absence, browser/OS familiarity and session age. The default thresholds are 50 for step-up and 90 for revocation.
 
@@ -178,7 +178,7 @@ The frontend calls **/api/v2**. Core routes retain v1 aliases. Intelligence rout
 
 Research endpoints require an authenticated session, non-production mode and `RESEARCH_ENABLED=true`. Research is disabled by default. The gesture and fusion research endpoints also need trained checkpoints. The research view reads an optional offline report from `EVALUATION_REPORT_PATH`.
 
-The native development backend serves the schema at `http://localhost:8000/openapi.json`. Its content security policy blocks the scripts needed by Swagger UI at `/docs`. The Docker proxy exposes the app and `/api/` paths.
+The native development backend serves the schema at `http://localhost:8000/openapi.json`. Swagger UI at `/docs` uses a page-specific script nonce and requires access to jsDelivr. The Docker proxy exposes the app and `/api/` paths.
 
 ```bash
 cd vaultauth-neural-x/backend
@@ -198,7 +198,7 @@ CI checks synthetic application logic and research architecture mechanics with C
 - AES-256-GCM protects templates and behaviour baselines with fresh nonces and owner binding.
 - Single-use challenges, allowed origins, rate limits, cooldowns and revocable HttpOnly cookies constrain requests.
 - The application processes raw audio and face frames transiently. Hand images stay in the browser. MongoDB stores derived templates and attempt metadata. Replay checks store audio fingerprints with a one-day expiry, separate from account deletion.
-- Leaving the monitoring page stops browser collection. Use **Stop monitoring** before navigating away to also disable the session’s monitoring flag on the server. Behaviour reports contain aggregate statistics and exclude typed text.
+- Leaving the monitoring page stops browser collection. The browser also requests server-side deactivation on exit. Use **Stop monitoring** for an explicit stop while connected. Behaviour reports contain aggregate statistics and exclude typed text.
 - Browser telemetry is forgeable. There is no sensor attestation, certified presentation-attack detection or proven deepfake resistance.
 - Demographic differences, accessibility, illness, fatigue, noise and lighting require representative evaluation. A recovery factor is absent.
 - Compose is a local demonstration setup. TLS, managed secrets, retention policies, dependency review and deployment hardening remain necessary.

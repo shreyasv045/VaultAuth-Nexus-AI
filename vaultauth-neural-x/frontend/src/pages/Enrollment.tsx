@@ -88,6 +88,10 @@ export default function Enrollment() {
       } else await nextChallenge("voice");
     });
   }
+  async function openReview() {
+    setStep(3);
+    setReview(await api("/enrollment/review", {}, token));
+  }
   async function gesture(frames: HandFrame[], hand: string) {
     await task(async () => {
       if (!challenge) return;
@@ -113,8 +117,7 @@ export default function Enrollment() {
           setStep(4);
           await nextChallenge("face");
         } else {
-          setReview(await api("/enrollment/review", {}, token));
-          setStep(3);
+          await openReview();
         }
       } else await nextChallenge("gesture");
     });
@@ -139,8 +142,7 @@ export default function Enrollment() {
       );
       setFaceCount(r.count);
       if (r.count === 3) {
-        setReview(await api("/enrollment/review", {}, token));
-        setStep(3);
+        await openReview();
       } else await nextChallenge("face");
     });
   }
@@ -315,6 +317,11 @@ export default function Enrollment() {
                     </button>
                   )}
                 </>
+              )}
+              {step === 3 && !review && !busy && (
+                <button onClick={() => task(openReview)}>
+                  Reload enrollment review
+                </button>
               )}
               {step === 3 && review && (
                 <>

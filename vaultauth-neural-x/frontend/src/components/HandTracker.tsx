@@ -51,6 +51,7 @@ export function HandTracker({
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       model?.close();
+      model = undefined;
     };
     cleanup.current = clean;
     try {
@@ -79,6 +80,7 @@ export function HandTracker({
       }
       video.current!.srcObject = stream;
       await video.current!.play();
+      if (stopped) return;
       setReady(true);
       setLoading(false);
       let started: number | null = null,

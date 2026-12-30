@@ -87,13 +87,15 @@ async def security_middleware(request, call_next):
         except PyMongoError:
             return JSONResponse({"detail": "Database unavailable"}, 503)
     response = await call_next(request)
+    response.headers.setdefault(
+        "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+    )
     response.headers.update(
         {
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
             "Permissions-Policy": "camera=(self), microphone=(self)",
-            "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
             "Cache-Control": "no-store",
         }
     )

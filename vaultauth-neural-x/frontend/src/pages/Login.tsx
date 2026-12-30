@@ -60,6 +60,20 @@ export default function Login() {
     return () => clearInterval(timer);
   }, [cooldownDeadline]);
   const cooldownText = `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}`;
+  useEffect(() => {
+    if (!factorRetry) return;
+    const timer = window.setTimeout(
+      () => {
+        setFactorRetry(null);
+        setPassed({});
+        setStep(0);
+        setAttempt("");
+        setError("Attempt expired. Start a fresh login.");
+      },
+      Math.max(0, Date.parse(factorRetry.expiresAt) - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [factorRetry]);
   const log = (s: string) => setEvents((e) => [...e, s]);
   async function task(fn: () => Promise<void>) {
     if (busy) return;
@@ -284,7 +298,8 @@ export default function Login() {
                   : "Generate secure challenge →"}
               </button>
               <p className="hint">
-                New to VaultAuth? <Link to="/enroll">Enroll your identity</Link>
+                {isStepUp && <Link to="/login">Start a fresh login</Link>} New
+                to VaultAuth? <Link to="/enroll">Enroll your identity</Link>
               </p>
             </form>
           )}
@@ -335,9 +350,13 @@ export default function Login() {
         <aside>
           <div className="panel gates">
             <span className="eyebrow">MANDATORY SECURITY GATES</span>
-            {Object.entries(gates).map(([key, name]) => (
-              <VerificationGate key={key} name={name} passed={passed[key]} />
-            ))}
+            {Object.entries(gates)
+              .filter(
+                ([key]) => !key.startsWith("face") || step === 4 || passed.face,
+              )
+              .map(([key, name]) => (
+                <VerificationGate key={key} name={name} passed={passed[key]} />
+              ))}
             <p className="hint">
               Every required factor must pass. Risk scoring cannot override a
               failed gate.

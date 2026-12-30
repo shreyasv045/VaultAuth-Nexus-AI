@@ -14,6 +14,8 @@ export default function Research() {
     } catch (e) {
       if (e instanceof ApiError && e.status === 401)
         navigate("/login", { replace: true });
+      else if (e instanceof ApiError && e.status === 403)
+        navigate("/login?stepup=1", { replace: true });
       else setError((e as Error).message);
     }
   }

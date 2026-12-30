@@ -4,9 +4,9 @@ Account details and biometric consent are explicit. Face enrollment is optional 
 
 Raw WAV and face JPEG inputs are transient request data, not saved as recordings. Hand images stay in the browser; landmark sequences are sent to the server. Encrypted voice/face embeddings, gesture templates and behaviour windows remain sensitive biometric data.
 
-Behaviour enrollment requires 20 windows with sufficient key and mouse activity. The browser briefly tracks key codes to calculate hold duration, skips password inputs, and sends aggregate durations/rates/counts, not text or key identities. Monitoring requires opt-in. Leaving the page stops browser collection but leaves the server flag unchanged. Use **Stop monitoring** before leaving to clear that flag. Camera presence checks require separate consent. An open background tab can keep collecting signals.
+Behaviour enrollment requires 20 windows with sufficient key and mouse activity. The browser briefly tracks key codes to calculate hold duration, skips password inputs, and sends aggregate durations/rates/counts, not text or key identities. Monitoring requires opt-in. Leaving the page stops browser collection and requests deactivation for that monitoring activation. A network failure or forced browser shutdown can prevent delivery. Use **Stop monitoring** while connected for an explicit stop. Camera presence checks require separate consent. An open background tab can keep collecting signals.
 
-Deleting the behavioural baseline removes the stored windows, evicts the local cached model and disables monitoring for the account’s sessions. It does not erase previously recorded risk events or clear the last behaviour score from existing sessions. The server can reuse that score when no new score is available.
+Deleting the behavioural baseline removes the stored windows, evicts the local cached model and disables monitoring for the account’s sessions. It clears the cached behaviour score in existing sessions. Previously recorded risk events and the last overall risk assessment remain.
 
 Temporary enrollment samples are encrypted. The enrollment token expires after 30 minutes. Completing enrollment removes the temporary record. When adding face verification later, accepted samples are stored as encrypted embeddings in the existing profile, outside that 30-minute expiry.
 

@@ -29,7 +29,7 @@ class Proof(StrictModel):
 
 class Frame(StrictModel):
     t: float = Field(ge=0, le=15000)
-    points: list[list[float]] = Field(min_length=21, max_length=21)
+    points: list[tuple[float, float, float]] = Field(min_length=21, max_length=21)
 
 
 class Gesture(Proof):

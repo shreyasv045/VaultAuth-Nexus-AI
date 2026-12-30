@@ -3,6 +3,8 @@
 import math
 from app.services.cross_modal_consistency_service import evaluate as consistency
 
+LOGIN_RISK_LIMIT = 50
+
 WEIGHTS = {
     "voice": 2,
     "face": 2,
@@ -42,13 +44,17 @@ def evaluate(signals, gates, required, failures=0):
     if cross["reason"]:
         reasons.append(cross["reason"])
     return {
-        "decision": risk < 50,
+        "decision": risk < LOGIN_RISK_LIMIT,
         "riskScore": round(risk, 2),
-        "riskLevel": "LOW" if risk < 25 else "MEDIUM" if risk < 50 else "HIGH",
+        "riskLevel": "LOW"
+        if risk < 25
+        else "MEDIUM"
+        if risk < LOGIN_RISK_LIMIT
+        else "HIGH",
         "recommendedAction": "ALLOW"
         if risk < 25
         else "MONITOR"
-        if risk < 50
+        if risk < LOGIN_RISK_LIMIT
         else "BLOCK",
         "identityConfidence": round(confidence, 4),
         "confidenceKind": "uncalibrated rule-based index",

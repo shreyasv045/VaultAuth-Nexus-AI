@@ -3,7 +3,7 @@
 
 A React + FastAPI research platform combining pretrained voice and face embeddings, spoken challenges, active face movement, temporal hand gestures, encrypted templates, behavioral anomaly detection, session risk and controlled model experiments.
 
-**Research prototype, not a certified biometric security product.** Continuous monitoring is opt-in and runs visibly on the Continuous Authentication page. Leaving the page stops browser capture. Use **Stop monitoring** before leaving to also clear the server-side monitoring flag. No random scores, canned successful authentication, DSP speaker fallback, or mock production model adapters are included. Login requires the speaker and speech models, face models for face-enrolled accounts and the anti-spoof model only when configured as required.
+**Research prototype, not a certified biometric security product.** Continuous monitoring is opt-in and runs visibly on the Continuous Authentication page. Leaving the page stops browser capture. The page requests server-side deactivation on exit. Use **Stop monitoring** while connected for an explicit stop. No random scores, canned successful authentication, DSP speaker fallback, or mock production model adapters are included. Login requires the speaker and speech models, face models for face-enrolled accounts and the anti-spoof model only when configured as required.
 
 The historical directory name is preserved. See the [repository overview](../README.md) and [current validation](../docs/validation.md).
 
@@ -118,7 +118,7 @@ The UI shows only completed server gates; processing text describes pending work
 
 ## API map
 
-The frontend uses `/api/v2`. Core routes retain v1 aliases; intelligence routes are v2-only. See the [complete API reference](../docs/api-reference.md). Outside production, the native API exposes `/openapi.json`. The response security policy blocks Swagger UI scripts at `/docs`. State-changing browser calls must carry an allowed `Origin` header; command-line API callers must supply one too.
+The frontend uses `/api/v2`. Core routes retain v1 aliases; intelligence routes are v2-only. See the [complete API reference](../docs/api-reference.md). Outside production, the native API exposes `/openapi.json`. Swagger UI at `/docs` loads its scripts and styles from jsDelivr. State-changing browser calls must carry an allowed `Origin` header; command-line API callers must supply one too.
 
 | Route | Purpose | Protection |
 |---|---|---|
@@ -246,14 +246,14 @@ See [SECURITY.md](SECURITY.md) for the remaining ML-toolchain advisories and dep
 ## X2 workspaces and operation
 
 - `/security-dashboard`: your authentication totals, session state, risk history and live account events. The API also returns alert records. The displayed anti-spoof count tracks voice-liveness failures, including heuristic rejections. It does not establish confirmed spoofing.
-- `/continuous-auth`: explicit behavior consent, 20 baseline windows, opt-in 30-second observations, optional transient face presence, risk timeline and step-up prompt. Use both keyboard and pointer while collecting windows. Typed content and pointer coordinates never leave the browser; only statistics are sent. Presence is not identity verification.
+- `/continuous-auth`: explicit behavior consent, 20 baseline windows, opt-in observations roughly every 30 seconds by default, optional transient face presence, risk timeline and step-up prompt. Use both keyboard and pointer while collecting windows. Typed content and pointer coordinates never leave the browser; only statistics are sent. Presence is not identity verification.
 - `/settings/privacy`: stored-modality inventory, face enrollment for existing accounts, behavioral deletion and link to full authenticated account deletion. Face enrollment uses real SFace inference and three active captures. Raw frames are not saved.
 - `/model-monitoring`: model states, versions, hardware and actual available inference statistics. `NOT TRAINED`, `DEGRADED` and `UNAVAILABLE` are distinct from readiness.
 - `/identity-graph`: stored modalities and current session verification gates.
 - `/explainability`: your measured decision factors in development research mode.
 - `/security-lab`: authenticated development-only evaluation of supplied local labeled score observations, with defensive attack coverage descriptions.
 
-`RESEARCH_ENABLED=true` and non-production mode enable protected research endpoints. The example configuration disables research by default. The risk threshold displayed by the research view is a legacy value. Login requires risk below 50. Research pages never manufacture accuracy or events.
+`RESEARCH_ENABLED=true` and non-production mode enable protected research endpoints. The example configuration disables research by default. The research view shows the active cutoff. Login requires risk below 50. Research pages never manufacture accuracy or events.
 
 ### API and state enforcement
 

@@ -14,13 +14,21 @@ def health(request: Request):
         database = False
     speaker = ctx.speaker.model is not None
     asr = ctx.speech.model is not None
+    neural = ctx.antispoof.model is not None
+    ready = (
+        database and speaker and asr and (neural or not ctx.settings.antispoof_required)
+    )
     return {
-        "status": "READY" if database and speaker and asr else "DEGRADED",
+        "status": "READY" if ready else "DEGRADED",
         "database": database,
         "speakerModel": speaker,
         "asrModel": asr,
         "antiSpoofModelAvailable": ctx.antispoof.model is not None,
-        "voiceLiveness": "deterministic checks only",
+        "voiceLiveness": "deterministic checks and ONNX"
+        if neural
+        else "required ONNX unavailable"
+        if ctx.settings.antispoof_required
+        else "deterministic checks only",
         "gestureAlgorithm": "DTW v1",
         "version": "2.0.0",
         "faceModel": ctx.face.model is not None,
@@ -75,7 +83,7 @@ def model_health(request: Request):
             {
                 "name": "Learned multimodal fusion",
                 "status": "READY" if ctx.learned_fusion else "NOT TRAINED",
-                "version": None,
+                "version": "checkpoint" if ctx.learned_fusion else None,
             },
             {"name": "Rule fusion", "status": "READY", "version": "x2-rule-v1"},
             {
@@ -88,7 +96,7 @@ def model_health(request: Request):
 
     for model in result["models"]:
         stats = ctx.model_metrics.get(model["name"], {})
-        if stats:
+        if stats.get("calls", 0):
             model["averageInferenceMs"] = stats["totalMs"] / stats["calls"]
             model["errors"] = stats["errors"]
         model["monitoringWindow"] = "Since current process started"
