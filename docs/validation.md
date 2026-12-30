@@ -22,9 +22,11 @@ Current checks apply to the source prepared for publication. Historical records 
 | Privacy and large-file review | PASS for publication candidates | Source/config/docs only; local environment, weights, databases, data and dependencies excluded |
 | Secret scan | PASS for staged source | Gitleaks 8.30.1 checksum verified; staged-source scan found no leaks; local environment secrets separately detected, confirmed ignored and absent from staged blobs |
 | Git history | EMPTY before publication | Existing main branch had no commits or remote; no old history to expose/rewrite |
-| Screenshots/live sensors | NOT RUN | No new screenshots, microphone or personal-camera captures included |
+| Public preview | PASS | Signed-out desktop landing page captured from the running Docker app. Live microphone and personal camera checks remain unverified. |
 | Full dependency vulnerability audit | NOT RUN | Historical advisory notes retained; no current vulnerability-free claim |
-| Fresh remote clone / GitHub push | PENDING | Recorded after publication; do not interpret as completed yet |
+| GitHub push | PASS | [Initial commit](https://github.com/shreyasv045/VaultAuth-Nexus-AI/commit/a18589558120a728a08d650f25b1142cf3c7cdc7) matched origin/main and passed a Gitleaks history scan |
+| Fresh GitHub clone | PASS for build and tests | Generated ignored environment, installed frozen frontend dependencies in Node 22 Alpine, ran Prettier and production build. All 67 backend tests passed in the rebuilt application image. The clone reused this image. A cold model download and full sensor login were outside this check. |
+| GitHub Actions | PASS | [Both jobs passed on the initial release](https://github.com/shreyasv045/VaultAuth-Nexus-AI/actions/runs/52485706307) |
 
 ## Changes made during preparation
 

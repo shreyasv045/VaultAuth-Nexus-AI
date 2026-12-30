@@ -1,6 +1,6 @@
 # Privacy and data lifecycle
 
-Account details and biometric consent are explicit. Face enrollment is optional initially, but enrolled face becomes a required login factor. Removing face/behaviour data uses authenticated privacy controls.
+Account details and biometric consent are explicit. Face enrollment is optional initially, but enrolled face becomes a required login factor. You can delete the behavioural baseline separately. Removing the enrolled face template requires deleting the account.
 
 Raw WAV and face JPEG inputs are transient request data, not saved as recordings. Hand images stay in the browser; landmark sequences are sent to the server. Encrypted voice/face embeddings, gesture templates and behaviour windows remain sensitive biometric data.
 

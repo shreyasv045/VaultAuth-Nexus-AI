@@ -28,7 +28,7 @@ React/Vite captures PCM audio using AudioWorklet, JPEG face sequences and MediaP
 | 20. Authentication history | auth_attempts / Dashboard | Pending, failed and success states; retries remain same attempt |
 | 21. AI model monitoring | model_metadata and monitoring API / model-monitoring | Actual availability, versions and research checkpoint state |
 | 22. Research | training/, evaluation/, research routes / Research, Security Lab | Development opt-in; data/checkpoints needed; no fabricated scores |
-| 23. Privacy | privacy and profile deletion / settings/privacy | Consent, behaviour deletion, face add/remove, account removal |
+| 23. Privacy | privacy and profile deletion / settings/privacy | Consent, behaviour deletion, face enrollment, account removal |
 | 24. Database | database.py / all API clients | MongoDB indexes, TTL for expiring records, isolated test support |
 | 25. Audit logging | audit_service / analytics | Account-scoped event metadata; no raw biometric recording |
 

@@ -12,6 +12,10 @@ VaultAuth Nexus AI is a full-stack biometric authentication research prototype t
 
 **Status:** engineering prototype; representative biometric evaluation pending. Neural voice anti-spoof weights are not supplied. Learned gesture/fusion models require training. Monitoring is opt-in and page-scoped.
 
+## Application preview
+
+![VaultAuth Nexus AI landing page with enrollment and authentication controls](docs/screenshots/landing-page.png)
+
 ## Problem and objectives
 
 Voice varies with microphones, noise and illness; face verification depends on lighting and pose; gestures vary with speed and motor ability. A single successful comparison does not establish trustworthy capture or prevent session misuse. This project investigates multiple required checks, fresh challenges, encrypted templates and risk-driven session controls. It does **not** establish improved security or accuracy without a representative comparative study.
@@ -56,7 +60,7 @@ See the [25-module inventory](docs/architecture.md), [model cards](vaultauth-neu
 
 ## Architecture
 
-~~~mermaid
+```mermaid
 flowchart TD
     UI[React browser] --> Voice[Transient WAV]
     UI --> Face[Transient face frames]
@@ -79,13 +83,13 @@ flowchart TD
     Session --> DB[(MongoDB)]
     Gates --> Templates[AES-GCM templates]
     Templates --> DB
-~~~
+```
 
 Behaviour affects post-login session risk; it is not required by ordinary login fusion. Face becomes mandatory after enrollment. Post-login presence checks detect a face and assess quality; they do not repeat identity matching.
 
 ## Enrollment and authentication
 
-~~~mermaid
+```mermaid
 flowchart LR
     Consent[Account details and consent] --> Voice[Five voice samples]
     Voice --> Gesture[Three dynamic gestures]
@@ -94,9 +98,9 @@ flowchart LR
     Face -->|No| Review[Review]
     Capture --> Review
     Review --> Store[Encrypted templates and account activation]
-~~~
+```
 
-~~~mermaid
+```mermaid
 flowchart TD
     Start[Username and fresh voice challenge] --> Voice{Voice and phrase pass?}
     Voice -->|No| End[Reject or cooldown]
@@ -111,7 +115,7 @@ flowchart TD
     Gesture -->|Pass| Risk{Required gates and risk pass?}
     Risk -->|Yes| Session[Signed and revocable session]
     Risk -->|No| End
-~~~
+```
 
 Retries never extend the original three-minute attempt. Three failures of one factor trigger a three-minute cooldown. Step-up failure terminates the old session. Missing required models deny authentication. Challenges default to 60 seconds; sessions default to 15 minutes.
 
@@ -119,12 +123,12 @@ Previews are mirrored and arrows match displayed movement. Captured pixels/landm
 
 ## Installation
 
-~~~bash
+```bash
 git clone https://github.com/shreyasv045/VaultAuth-Nexus-AI.git
 cd VaultAuth-Nexus-AI/vaultauth-neural-x
 python3 scripts/generate_env.py
 docker compose up --build
-~~~
+```
 
 Open [localhost:8080](http://localhost:8080). Docker must be running. First build/start downloads packages and weights; allow several GB of disk and 8 GB available RAM as a practical starting point, not a measured minimum. CPU inference is the default. Live enrollment needs a microphone/webcam and browser permissions.
 
@@ -154,7 +158,7 @@ EER is approximated at a sampled threshold where FAR and FRR are closest. Calibr
 
 The frontend calls **/api/v2**. Core routes retain v1 aliases; intelligence routes are v2-only. See the [API reference](docs/api-reference.md). FastAPI **/docs** is available on a native development backend at port 8000; the default Docker proxy exposes the app and API paths.
 
-~~~bash
+```bash
 cd vaultauth-neural-x/backend
 python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q --disable-warnings
@@ -163,7 +167,7 @@ cd ../frontend
 pnpm install --frozen-lockfile
 pnpm check:format
 pnpm build
-~~~
+```
 
 CI checks synthetic application logic and research architecture mechanics with CPU PyTorch. It does not use cameras, microphones, private data or pretrained checkpoints.
 
@@ -181,7 +185,7 @@ Read [SECURITY.md](SECURITY.md) and [privacy](docs/privacy.md). No compliance or
 
 ## Repository map
 
-~~~text
+```text
 .
 ├── README.md, SECURITY.md, CONTRIBUTING.md, THIRD_PARTY_NOTICES.md
 ├── .github/workflows/ci.yml
@@ -197,7 +201,7 @@ Read [SECURITY.md](SECURITY.md) and [privacy](docs/privacy.md). No compliance or
     ├── evaluation/            # Metrics, ablation, robustness, drift, latency
     ├── docs/                  # Model cards and research protocol
     └── docker-compose.yml
-~~~
+```
 
 ## Research relevance and next steps
 
