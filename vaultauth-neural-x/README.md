@@ -1,9 +1,9 @@
 # VaultAuth Nexus AI
-### Adaptive Multimodal Biometric Authentication with Continuous Identity Intelligence
+### Multimodal biometric authentication with opt-in session monitoring
 
 A React + FastAPI research platform combining pretrained voice and face embeddings, spoken challenges, active face movement, temporal hand gestures, encrypted templates, behavioral anomaly detection, session risk and controlled model experiments.
 
-**Research prototype, not a certified biometric security product.** Continuous monitoring is opt-in and runs visibly on the Continuous Authentication page. It stops when you leave that page. No random scores, canned successful authentication, DSP speaker fallback, or mock production model adapters are included. Missing models deny biometric authentication.
+**Research prototype, not a certified biometric security product.** Continuous monitoring is opt-in and runs visibly on the Continuous Authentication page. Leaving the page stops browser capture. Use **Stop monitoring** before leaving to also clear the server-side monitoring flag. No random scores, canned successful authentication, DSP speaker fallback, or mock production model adapters are included. Login requires the speaker and speech models, face models for face-enrolled accounts and the anti-spoof model only when configured as required.
 
 The historical directory name is preserved. See the [repository overview](../README.md) and [current validation](../docs/validation.md).
 
@@ -49,7 +49,7 @@ pnpm dev
 
 Open **http://localhost:5173**. Vite proxies `/api` to port 8000; frontend code has no embedded API host. `npm install`, `npm run dev`, and `npm run build` also work; pnpm's committed lockfile is the reproducible installation path.
 
-To run only MongoDB in Docker for the local Python backend, run from the project root:
+To run only MongoDB in Docker for the local Python backend, run from the application directory (`vaultauth-neural-x/`):
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d mongodb
@@ -74,58 +74,66 @@ flowchart TD
     U --> C[Camera · MediaPipe Hand Landmarker]
     M --> A[Audio validation · resample 16 kHz]
     A --> W[Whisper ASR · exact normalized phrase]
-    W --> V[ECAPA embedding · cosine similarity]
-    V --> L[Deterministic replay / quality indicators]
+    W --> L[Replay and quality indicators plus optional ONNX check]
+    L --> V[ECAPA embedding and cosine similarity]
+    U --> F[Optional face capture]
+    F --> I[YuNet and SFace matching plus movement]
     C --> G[21 landmarks · temporal features]
     G --> D[DTW identity · hold and direction challenge]
-    L --> E[Mandatory authentication gates]
+    V --> E[Mandatory authentication gates]
+    I --> E
     D --> E
-    E --> R[Risk engine]
+    E --> R[Fixed weighted fusion and login risk]
     R --> S[Signed cookie + revocable server session]
     S --> P[Protected dashboard and analytics]
-    E --> DB[(MongoDB)]
-    DB --- T[AES-GCM encrypted biometric templates]
+    DB[(MongoDB)] --> T[Decrypt enrolled templates]
+    T --> V
+    T --> I
+    T --> D
 ```
 
-Synchronous FastAPI route handlers run in the framework thread pool, keeping heavy ML and database work off the event loop. Models load once during lifespan and have inference locks. State is persisted in MongoDB rather than process-global per-user buffers. This is a CPU-oriented single-service design, not a distributed inference queue.
+Synchronous FastAPI route handlers run in the framework thread pool, keeping heavy ML and database work off the event loop. The speaker, ASR and face services load at startup and use inference locks. MongoDB stores encrypted baseline windows. The backend caches fitted behavioural models in process memory. This is a CPU-oriented single-service design, not a distributed inference queue.
 
 ## Enrollment
 
 1. Enter a lowercase username (3–32 characters, letters/digits/underscore), display name, and explicit biometric consent.
-2. Record five different server-generated phrases. Speak digits individually. Quality, phrase, liveness indicators and pairwise speaker consistency must pass.
+2. Record five independently generated phrases. Speak digits individually. Quality, phrase, liveness indicators and pairwise speaker consistency must pass.
 3. Perform the same distinctive **three-second dynamic gesture** three times, using the same hand. A still pose is rejected. Every new sample must match all prior samples.
 4. If face consent is selected, complete three active face captures. Otherwise, add face later from authenticated Privacy settings. Once enrolled, face is mandatory at subsequent logins.
 5. Review actual sample counts, quality and consistency. Commit to create an active account with encrypted voice centroid and three temporal gesture templates.
 
-An unpredictable enrollment bearer token is held only in browser memory; the database stores its SHA-256 digest. Temporary samples are encrypted and TTL-indexed for deletion after 30 minutes. Reloading loses the token; restart enrollment. A failed or interrupted enrollment never activates a usable account.
+An unpredictable enrollment bearer token is held only in browser memory; the database stores its SHA-256 digest. Temporary samples are encrypted and TTL-indexed for deletion after 30 minutes. Reloading loses the token; restart enrollment. The server activates the account after storing the profile. An interrupted response can leave a completed account.
 
 ## Authentication
 
 1. Start with an enrolled username. A random attempt ID binds all state.
 2. Read the fresh phrase before the 60-second challenge expires. The server consumes the challenge atomically before expensive processing.
 3. The server checks audio quality, exact normalized ASR output, deterministic liveness indicators, then speaker similarity. Failure closes the attempt.
-4. If face is enrolled, complete its random turn/closer challenge first. Then capture your enrolled gesture for 3 seconds; hold still for 2 seconds; move in the server-selected direction for the final 2 seconds. Directions and arrows refer to the **mirror preview**. Only the displayed video and landmarks are mirrored; verification uses original camera coordinates, with horizontal prompts mapped accordingly. The server separately compares the first 3 seconds and checks the hold/motion trajectory.
+4. If face is enrolled, complete its random turn/closer challenge first. Then capture your enrolled gesture for 3 seconds; hold still for 2 seconds; move in the server-selected direction for the final 2.2 seconds. Directions and arrows refer to the **mirror preview**. Only the displayed video and landmarks are mirrored; verification uses original camera coordinates, with horizontal prompts mapped accordingly. The server separately compares the first 3 seconds and checks the hold/motion trajectory.
 5. All mandatory gates must pass before weighted risk scoring. Success issues an HttpOnly SameSite=Strict signed session cookie. The dashboard validates the token **and** database session and active account on every request.
 
-For ordinary login, a failed face or gesture check offers **Retry face only** or **Retry gesture only**. Passed earlier factors remain bound to the original attempt. Each retry requires a server-issued, single-use token and gets a fresh challenge; the original three-minute attempt deadline never extends. Three failures of the same factor trigger the three-minute account cooldown. Expiry, cooldown, risk denial, and failed session step-up require a fresh login.
+For ordinary login, eligible face or gesture failures offer **Retry face only** or **Retry gesture only**. Passed earlier factors remain bound to the original attempt. Each retry requires a server-issued, single-use token and gets a fresh challenge; the original three-minute attempt deadline never extends. Three failures of the same factor trigger the three-minute account cooldown. Expiry, cooldown, risk denial, and failed session step-up require a fresh login.
 
 The UI shows only completed server gates; processing text describes pending work, not fictitious per-stage timing. Real processing durations are stored with attempts; enrollment responses include measured ASR/embedding timing. Detailed numeric authentication scores are not exposed anonymously.
 
 ## API map
 
-The frontend uses `/api/v2`. Core routes retain v1 aliases; intelligence routes are v2-only. See the [complete API reference](../docs/api-reference.md). Interactive API documentation is available at `/docs` outside production. State-changing browser calls must carry an allowed `Origin` header; command-line API callers must supply one too.
+The frontend uses `/api/v2`. Core routes retain v1 aliases; intelligence routes are v2-only. See the [complete API reference](../docs/api-reference.md). Outside production, the native API exposes `/openapi.json`. The response security policy blocks Swagger UI scripts at `/docs`. State-changing browser calls must carry an allowed `Origin` header; command-line API callers must supply one too.
 
 | Route | Purpose | Protection |
 |---|---|---|
 | `GET /health` | Database and model readiness | Public |
 | `POST /enrollment/start` | Begin enrollment with consent | Origin + IP limit |
-| `POST /enrollment/challenge/{voice,gesture}` | Fresh sample challenge | Enrollment token |
+| `POST /enrollment/challenge/{voice,gesture,face}` | Fresh sample challenge | Enrollment token |
 | `POST /enrollment/voice` | Multipart WAV + challengeId + nonce | Enrollment token |
 | `POST /enrollment/gesture` | Temporal frames + hand + proof | Enrollment token |
+| `POST /enrollment/face` | Active face capture when selected | Enrollment token + proof |
 | `GET /enrollment/review` | Safe enrollment summary | Enrollment token |
 | `POST /enrollment/complete` | Encrypt and activate profile | Enrollment token |
 | `POST /auth/challenge` | Start attempt and voice challenge | Origin + IP limit |
-| `POST /auth/{attemptId}/voice` | Verify voice; issue gesture challenge | Attempt capability + proof |
+| `POST /auth/{attemptId}/voice` | Verify voice and issue face or gesture challenge | Attempt capability + proof |
+| `POST /auth/{attemptId}/face` | Verify face and movement, then issue gesture challenge | Attempt capability + proof |
+| `POST /auth/{attemptId}/retry` | Refresh an eligible failed face or gesture challenge | Attempt ID + single-use retry token |
 | `POST /auth/{attemptId}/gesture` | Verify gesture and create session | Attempt capability + proof |
 | `GET /sessions/me` | Validate current session | Cookie + database |
 | `POST /sessions/logout` | Revoke session and clear cookie | Cookie + Origin |
@@ -137,15 +145,15 @@ Gesture payload: `{challengeId, nonce, hand: "Right"|"Left", frames: [{t: millis
 
 ## Database and security
 
-Collections: `users`, `biometric_profiles`, `enrollments`, `auth_attempts`, `challenges`, `sessions`, `audit_events`, `rate_limits`, `audio_fingerprints`.
+Core collections include `users`, `biometric_profiles`, `enrollments`, `auth_attempts`, `challenges`, `sessions`, `audit_events`, `rate_limits`, `audio_fingerprints`.
 
-- Unique username/profile indexes. TTL cleanup for challenges, enrollments, sessions, rate limits, and audio fingerprints. Expiry is checked in queries; TTL background cleanup is not relied upon for correctness.
+- Unique username/profile indexes. TTL cleanup for challenges, enrollments, sessions, rate limits, and audio fingerprints. The server checks challenge, enrollment and session expiry directly. Replay fingerprints expire after one day and remain effective until MongoDB removes them.
 - AES-256-GCM, fresh 96-bit nonce for each encryption, owner-bound authenticated data. Stored envelope records ciphertext, nonce, algorithm, and template version. Model and pipeline versions are stored alongside profiles.
 - A server attempt state machine serializes stages and permits bounded retries of failed face/gesture factors. Challenge consumption uses MongoDB atomic `find_one_and_update`; old or failed challenges cannot be replayed. In-flight crashes fail closed and require a new attempt.
 - Server-side failed-attempt counters: separate voice, face and gesture counters trigger a 3-minute cooldown after 3 failures of one factor. All factor counters reset when a cooldown begins or login succeeds. IP rate limits use atomic MongoDB counters, shared across workers.
 - JWT HS256 with explicit issuer/audience/expiry; session revocation and account status are checked independently. Cookie Secure is mandatory in production. Logout invalidates a captured token through the database.
 - Origin checks and SameSite=Strict cookies protect mutations from browser cross-site requests. Explicit credentialed CORS, request size limits, shape/finite-value validation, CSP, frame protection, referrer and permissions policies.
-- Dashboard data is always scoped to the authenticated user. Analytics cover the most recent 500 attempts and 50 events; incomplete attempts remain PENDING and are excluded from success rates.
+- Dashboard data is always scoped to the authenticated user. Analytics cover the most recent 500 attempts and 50 events; success rates include only SUCCESS and FAILED results. A failed factor can temporarily count as FAILED until a retry starts.
 - Deletion first disables the account, then removes profiles, sessions, attempts, challenges and personal audit records. Interrupted deletion may require operator cleanup but cannot leave a usable account. MongoDB standalone write sequences are not multi-document transactions.
 
 ## Configuration
@@ -194,7 +202,7 @@ python scripts/calibrate_voice.py path/to/labeled-voice-scores.csv
 python scripts/calibrate_gesture.py path/to/labeled-gesture-scores.csv
 ```
 
-Install `requirements-dev.txt` for Matplotlib. Outputs include JSON sample counts/GAR/FAR/FRR/approximate empirical EER, all threshold operating points as CSV, and ROC/FAR-FRR/distribution plots. Use disjoint speaker/gesture samples for threshold selection and final evaluation. Development defaults are **not universal calibrated thresholds**. The protected `/research` page reports evaluation metrics as unavailable rather than inventing results. It also displays actual recent per-account inference timings. Set `EVALUATION_REPORT_PATH=../evaluation-output/voice-report.json` (relative to the backend working directory), or the corresponding gesture report, to load real offline evaluation results. Invalid or absent reports show unavailable metrics.
+Install `requirements-dev.txt` for Matplotlib. Outputs include JSON sample counts/GAR/FAR/FRR/approximate empirical EER, all threshold operating points as CSV, and ROC/FAR-FRR/distribution plots. Use disjoint speaker/gesture samples for threshold selection and final evaluation. Development defaults are **not universal calibrated thresholds**. Without a configured report, the protected `/research` page shows evaluation metrics as unavailable. It also displays actual recent per-account inference timings. Set `EVALUATION_REPORT_PATH=../evaluation-output/voice-report.json` (relative to the backend working directory), or the corresponding gesture report, to load real offline evaluation results. Invalid or absent reports show unavailable metrics.
 
 ## Limitations and production work
 
@@ -237,7 +245,7 @@ See [SECURITY.md](SECURITY.md) for the remaining ML-toolchain advisories and dep
 
 ## X2 workspaces and operation
 
-- `/security-dashboard`: your own authentication totals, session state, security alerts and live account event stream.
+- `/security-dashboard`: your authentication totals, session state, risk history and live account events. The API also returns alert records. The displayed anti-spoof count tracks voice-liveness failures, including heuristic rejections. It does not establish confirmed spoofing.
 - `/continuous-auth`: explicit behavior consent, 20 baseline windows, opt-in 30-second observations, optional transient face presence, risk timeline and step-up prompt. Use both keyboard and pointer while collecting windows. Typed content and pointer coordinates never leave the browser; only statistics are sent. Presence is not identity verification.
 - `/settings/privacy`: stored-modality inventory, face enrollment for existing accounts, behavioral deletion and link to full authenticated account deletion. Face enrollment uses real SFace inference and three active captures. Raw frames are not saved.
 - `/model-monitoring`: model states, versions, hardware and actual available inference statistics. `NOT TRAINED`, `DEGRADED` and `UNAVAILABLE` are distinct from readiness.
@@ -245,7 +253,7 @@ See [SECURITY.md](SECURITY.md) for the remaining ML-toolchain advisories and dep
 - `/explainability`: your measured decision factors in development research mode.
 - `/security-lab`: authenticated development-only evaluation of supplied local labeled score observations, with defensive attack coverage descriptions.
 
-`RESEARCH_ENABLED=true` and non-production mode enable protected research endpoints. The local workspace has this setting enabled; examples default to false. Research pages never manufacture accuracy or events.
+`RESEARCH_ENABLED=true` and non-production mode enable protected research endpoints. The example configuration disables research by default. The risk threshold displayed by the research view is a legacy value. Login requires risk below 50. Research pages never manufacture accuracy or events.
 
 ### API and state enforcement
 
@@ -253,7 +261,7 @@ The frontend uses `/api/v2`. Baseline `/api/v1` endpoints remain for compatibili
 
 Authentication state is voice → face (when enrolled) → gesture → fusion → authenticated. Atomic claims prevent out-of-order/replayed submissions. Three failed challenges of either voice, face or gesture trigger a 180-second cooldown; counters reset at cooldown start or successful login.
 
-Step-up freezes protected data access and uses fresh mandatory biometric challenges. A failed step-up or elapsed deadline terminates the original session. Successful step-up rotates the session and invalidates the previous cookie. High aggregate scores never override required gates. Research `AAL-*` selector utilities are experimental names and do not claim standards compliance; the active demo always requires voice and gesture, plus face when enrolled.
+During step-up, access is limited to session status, risk history, events, reauthentication and logout. Reauthentication requires fresh biometric challenges. A recorded factor failure revokes the session. The server enforces the deadline on session access. Successful step-up rotates the session and invalidates the previous cookie. High aggregate scores never override required gates. Research `AAL-*` selector utilities are experimental names and do not claim standards compliance; the active demo always requires voice and gesture, plus face when enrolled.
 
 ### Model and risk configuration
 
@@ -274,7 +282,7 @@ Face images are sent only after explicit capture consent. Browser/OS family is c
 
 ## Research and report material
 
-See [model cards](docs/MODEL_CARDS.md), [dataset/training/evaluation guide](docs/RESEARCH_GUIDE.md), and [project report](docs/PROJECT_REPORT.md). Training includes Siamese gesture Transformer and fusion MLP, subject-disjoint splits, validation checkpoint selection, early stopping, untouched test evaluation and unique experiment folders. A four-modality Transformer architecture is experimental. The normal demo does not require custom training.
+See [model cards](docs/MODEL_CARDS.md), [dataset/training/evaluation guide](docs/RESEARCH_GUIDE.md), and [project report](docs/PROJECT_REPORT.md). Training includes Siamese gesture Transformer and fusion MLP, checks for subject overlap in supplied splits, validation checkpoint selection, early stopping, evaluation on the supplied test split and unique experiment folders. A four-modality Transformer architecture is experimental. The normal demo does not require custom training.
 
 `evaluation/` contains held-out metrics/confusion/ROC, ablation comparisons, benign robustness perturbations, drift review and real sample latency benchmarking. Dataset and experiment folders are Git-ignored. Do not upload retained offline research biometrics without separate consent. No empirical biometric accuracy results are included.
 

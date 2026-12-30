@@ -1,6 +1,6 @@
 # VaultAuth Nexus AI
 
-### Adaptive Multimodal Biometric Authentication with Continuous Identity Intelligence
+### Multimodal biometric authentication with opt-in session monitoring
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.11-EE4C2C?style=flat-square)
@@ -26,23 +26,23 @@ Implemented objectives: integrate pretrained recognition, verify random spoken c
 
 | Feature | Technology / implementation | Status |
 |---|---|---|
-| Registration and enrollment | Consent, five voice samples, three gestures, optional three face captures | Implemented |
+| Registration and enrollment | Consent, five voice samples, three repetitions of one gesture and three face captures if selected | Implemented |
 | Speaker verification | SpeechBrain ECAPA-TDNN, 192-D normalized embeddings, cosine matching | Pretrained integration |
 | Speech challenge | Server-side faster-whisper; exact normalized words/digits; expiring one-use proof | Implemented |
 | Voice liveness indicators | Decoded-waveform duplication, repeated chunks, quality and fresh phrase | Heuristic; not validated anti-spoofing |
 | Face identity | OpenCV YuNet detection and aligned SFace 128-D embeddings | Pretrained integration |
 | Face movement | Random gentle turn or closer movement, continuity and timing | Active geometric challenge |
 | Gesture matching | MediaPipe 21 landmarks, temporal features, DTW, hold/direction challenge | Implemented baseline |
-| Failed-factor retry | Face retains passed voice; gesture retains earlier factors within original deadline | Implemented |
-| Behaviour | Twenty baseline windows; Isolation Forest plus robust deviation | Personal enrollment required |
+| Failed-factor retry | Eligible face or gesture retries preserve earlier checks until the original deadline | Ordinary login only |
+| Behaviour | Isolation Forest and robust deviation on keyboard and mouse statistics from 20 accepted baseline windows | Personal enrollment required |
 | Fusion | Fixed weighted scores, mandatory gates and cross-modal checks | Rule-based |
-| Continuous session monitoring | Periodic behaviour and optional face presence on monitoring page | Opt-in; not device-wide |
+| Continuous session monitoring | Browser sends periodic statistics and, with separate consent, face frames | Opt-in on `/continuous-auth` |
 | Adaptive risk and step-up | Restrictions, fresh biometric login, rotation or revocation | Implemented |
-| Analytics and privacy | Own-account history, events, model status and deletion | Implemented |
-| Evaluation | FAR/FRR/approximate EER, ROC, calibration, ablation, latency, drift | Pipeline; formal study pending |
-| Neural gesture / fusion | Transformer gesture encoder, fusion MLP, checkpoint-gated research APIs | Requires training and evaluation |
+| Analytics and privacy | Personal history, audit stream, baseline and account deletion, public model status | Implemented |
+| Evaluation | FAR/FRR/approximate EER, ROC, calibration, ablation, latency, drift | Offline tools and score evaluation API, formal study pending |
+| Neural gesture / fusion | Transformer gesture encoder, fusion MLP, checkpoint-gated research APIs | Research only, excluded from login |
 | Multimodal Transformer | Four-modality experimental architecture | Architecture only |
-| Neural voice anti-spoof | ONNX adapter with checksum manifest | Requires compatible validated weights |
+| Neural voice anti-spoof | ONNX adapter with checksum manifest | Optional, no weights bundled |
 
 See the [25-module inventory](docs/architecture.md), [model cards](vaultauth-neural-x/docs/MODEL_CARDS.md), and [third-party notices](THIRD_PARTY_NOTICES.md).
 
@@ -63,7 +63,7 @@ See the [25-module inventory](docs/architecture.md), [model cards](vaultauth-neu
 ```mermaid
 flowchart TD
     UI[React browser] --> Voice[Transient WAV]
-    UI --> Face[Transient face frames]
+    UI --> Face[Face frames if enrolled]
     UI --> Hand[MediaPipe temporal landmarks]
     Voice --> ASR[Whisper phrase check]
     Voice --> Speaker[ECAPA cosine comparison]
@@ -78,14 +78,21 @@ flowchart TD
     Gates --> Fusion[Rule-based weighted fusion]
     Fusion --> Session[Revocable session]
     Session --> Monitor[Opt-in page-scoped signals]
-    Monitor --> Behavior[Isolation Forest and session risk]
-    Behavior --> Policy[Allow / monitor / step-up / terminate]
-    Session --> DB[(MongoDB)]
-    Gates --> Templates[AES-GCM templates]
-    Templates --> DB
+    Monitor --> Behavior[Behaviour score if available]
+    Monitor --> Presence[Optional face presence and quality]
+    Behavior --> Risk[Session risk]
+    Presence --> Risk
+    Risk --> Policy[Allow / monitor / step-up / terminate]
+    Session --> Sessions[Session record in MongoDB]
+    DB[(MongoDB)] --> Templates[Decrypt enrolled templates for comparison]
+    Templates --> Speaker
+    Templates --> Identity
+    Templates --> Gesture
 ```
 
-Behaviour affects post-login session risk; it is not required by ordinary login fusion. Face becomes mandatory after enrollment. Post-login presence checks detect a face and assess quality; they do not repeat identity matching.
+Voice and gesture are mandatory. Face verification becomes mandatory once enrolled. Behaviour affects session risk only after login.
+
+On the monitoring page, the browser attempts to submit statistics every 30 seconds. A new anomaly score requires a completed baseline and at least five key presses and 20 mouse movements in the window. Otherwise the server can reuse the previous score. Optional camera checks assess face presence and quality without comparing the face to the enrolled identity. Three consecutive missing or low-quality samples add risk. The server updates risk when it receives signals. Monitoring is limited to the page where the user enabled it.
 
 ## Enrollment and authentication
 
@@ -94,8 +101,8 @@ Behaviour affects post-login session risk; it is not required by ordinary login 
 ```mermaid
 flowchart TD
     Consent[Account details and consent] --> Voice[Five voice samples]
-    Voice --> Gesture[Three dynamic gestures]
-    Gesture --> Face{Face consent?}
+    Voice --> Gesture[Repeat one gesture three times]
+    Gesture --> Face{Face selected at signup?}
     Face -->|Yes| Capture[Three face captures]
     Face -->|No| Review[Review]
     Capture --> Review
@@ -103,6 +110,8 @@ flowchart TD
 ```
 
 ### Authentication
+
+The diagram shows ordinary login. Retry arrows apply only when the server offers a retry and the account is outside cooldown.
 
 ```mermaid
 flowchart TD
@@ -121,7 +130,10 @@ flowchart TD
     Risk -->|No| End
 ```
 
-Retries never extend the original three-minute attempt. Three failures of one factor trigger a three-minute cooldown. Step-up failure terminates the old session. Missing required models deny authentication. Challenges default to 60 seconds; sessions default to 15 minutes.
+- Each retry needs a single-use token and a fresh challenge. The original three-minute deadline stays fixed. A failed voice check or a final risk denial requires a new attempt.
+- By default, three recorded failures at the same stage trigger a three-minute account cooldown. An expired or invalid challenge submitted during an active attempt can count as a failure. Successful login or the start of cooldown resets the stage counters. Challenges default to 60 seconds and sessions to 15 minutes.
+- Step-up restricts access and requires fresh checks for all enrolled factors. Success replaces the session. A recorded verification failure revokes it. The server checks the step-up deadline on session access.
+- Login requires ECAPA and Whisper, plus the face models for face-enrolled accounts. Neural voice anti-spoofing is optional by default. Setting `ANTISPOOF_REQUIRED=true` blocks login if its model is unavailable.
 
 Previews are mirrored and arrows match displayed movement. Captured pixels/landmarks retain original coordinates. Face turns should be small enough to keep both eyes visible.
 
@@ -148,19 +160,25 @@ Speaker and face matching use normalized embeddings and cosine similarity:
 \cos(\theta)=\frac{A\cdot B}{\|A\|\,\|B\|}
 ```
 
-Gesture matching aligns temporal sequences with DTW. Behaviour uses Isolation Forest plus robust deviation. Fusion uses fixed weights and explicit gates followed by rule-based risk adjustment. Its confidence value is an **uncalibrated index**.
+Gesture matching aligns temporal sequences with DTW. Behaviour uses Isolation Forest plus robust deviation. [Login fusion](vaultauth-neural-x/backend/app/services/multimodal_fusion_service.py) gives each available identity score twice the weight of each phrase, quality or liveness score. It adds penalties for previous failures and disagreement between identity scores. Login requires all mandatory checks and risk below 50. The research view displays the legacy `RISK_THRESHOLD` setting, which does not control this decision. The confidence value is an **uncalibrated index**.
+
+[Session risk](vaultauth-neural-x/backend/app/services/session_intelligence.py) starts from login risk and considers behavioural deviation, repeated face absence, browser/OS familiarity and session age. The default thresholds are 50 for step-up and 90 for revocation.
 
 $$
 FAR=\frac{FP}{FP+TN},\qquad FRR=\frac{FN}{FN+TP}
 $$
 
-EER is approximated at a sampled threshold where FAR and FRR are closest. Calibration generates JSON, threshold CSV and plots from supplied labeled scores. Ablation compares score averages; it does not measure a trained neural fusion model.
+EER is approximated at a sampled threshold where FAR and FRR are closest. The voice and gesture calibration scripts generate JSON, threshold CSV and plots from supplied labeled scores. Latency benchmarks require local samples. Drift comparison is an offline function for two sets of genuine scores. Ablation compares score averages; it does not measure a trained neural fusion model.
 
 **No representative participant study or real-world FAR/FRR/EER result is claimed.** Synthetic fixtures validate calculations and control flow only. See [evaluation](docs/evaluation.md) and the [research protocol](vaultauth-neural-x/docs/RESEARCH_GUIDE.md).
 
 ## API and development
 
-The frontend calls **/api/v2**. Core routes retain v1 aliases; intelligence routes are v2-only. See the [API reference](docs/api-reference.md). FastAPI **/docs** is available on a native development backend at port 8000; the default Docker proxy exposes the app and API paths.
+The frontend calls **/api/v2**. Core routes retain v1 aliases. Intelligence routes are v2-only. See the [API reference](docs/api-reference.md).
+
+Research endpoints require an authenticated session, non-production mode and `RESEARCH_ENABLED=true`. Research is disabled by default. The gesture and fusion research endpoints also need trained checkpoints. The research view reads an optional offline report from `EVALUATION_REPORT_PATH`.
+
+The native development backend serves the schema at `http://localhost:8000/openapi.json`. Its content security policy blocks the scripts needed by Swagger UI at `/docs`. The Docker proxy exposes the app and `/api/` paths.
 
 ```bash
 cd vaultauth-neural-x/backend
@@ -179,8 +197,8 @@ CI checks synthetic application logic and research architecture mechanics with C
 
 - AES-256-GCM protects templates and behaviour baselines with fresh nonces and owner binding.
 - Single-use challenges, allowed origins, rate limits, cooldowns and revocable HttpOnly cookies constrain requests.
-- Raw audio/face frames are processed transiently; hand images stay in the browser. Templates and timing statistics remain sensitive.
-- Monitoring requires consent and stops on leaving the monitoring page. Behaviour transmits aggregate statistics, not typed text.
+- The application processes raw audio and face frames transiently. Hand images stay in the browser. MongoDB stores derived templates and attempt metadata. Replay checks store audio fingerprints with a one-day expiry, separate from account deletion.
+- Leaving the monitoring page stops browser collection. Use **Stop monitoring** before navigating away to also disable the session’s monitoring flag on the server. Behaviour reports contain aggregate statistics and exclude typed text.
 - Browser telemetry is forgeable. There is no sensor attestation, certified presentation-attack detection or proven deepfake resistance.
 - Demographic differences, accessibility, illness, fatigue, noise and lighting require representative evaluation. A recovery factor is absent.
 - Compose is a local demonstration setup. TLS, managed secrets, retention policies, dependency review and deployment hardening remain necessary.
