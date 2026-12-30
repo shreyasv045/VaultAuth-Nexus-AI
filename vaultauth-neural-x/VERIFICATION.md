@@ -24,16 +24,16 @@ Current publication checks: [docs/validation.md](../docs/validation.md). Entries
 - Official MediaPipe hand model is downloaded and SHA-256 verified; matching package WASM assets are served locally.
 - Calibration utility test generates and validates its JSON report, threshold CSV and PNG plot using explicitly labeled test-only fixture scores. These fixture metrics are not biometric accuracy results.
 - Browser inspection: desktop at 1366×768, mobile at 390×844, enrollment form, unauthenticated dashboard redirect to login, and Docker health page. No private account or real biometric enrollment was created during these checks.
-- Frontend advisory audit reports zero known vulnerabilities for the committed lockfile. Two distinct Python toolchain advisories remain; see SECURITY.md.
+- The historical X1 audit reported no frontend findings and two Python toolchain findings. It does not establish the current dependency status. See [security notes](SECURITY.md).
 
 ## Intentionally not claimed
 
-- No human microphone/camera enrollment and correct-user login have been performed yet. The user elected to finish automated checks first.
+- This historical test run did not include human microphone or camera enrollment and login.
 - No camera permission, microphone permission, physical hand capture, or real-time personal voice capture was performed by the agent. Capture cleanup/error paths were reviewed in source; physical-device behavior needs the manual check below.
 - No population-level FAR, FRR, EER, certified liveness performance, accessibility certification, or production penetration-test result is claimed.
-- Browser-supplied hand landmarks are not attested. Voice spoof checks are deterministic. This X1 limitation was superseded by X2 opt-in, page-scoped session monitoring; device-wide background monitoring remains absent.
+- Browser-supplied hand landmarks are not attested. X1 used deterministic voice checks. X2 retains those checks and adds optional ONNX inference. Page-scoped monitoring does not establish sensor authenticity.
 
-## Repeat checks
+## Repeat checks for the current application
 
 From `backend` with the virtual environment active:
 
@@ -56,12 +56,12 @@ pnpm check:format
 pnpm audit
 ```
 
-## Manual acceptance check
+## Manual acceptance check for the current application
 
 1. Open http://localhost:8080 and check System Health.
 2. Enroll an identity with consent, five clear voice samples and three repetitions of one dynamic three-second gesture.
-3. Confirm review counts and create the profile.
-4. Authenticate with the current phrase, then repeat the gesture, hold still, and move in the indicated direction shown in the mirror preview.
+3. If face enrollment was selected, complete three face challenges. Confirm review counts and create the profile.
+4. Authenticate with the current phrase, complete the face challenge if enrolled, then repeat the gesture, hold still, and move in the indicated direction shown in the mirror preview.
 5. Check the protected dashboard, analytics and measured history. End the session and confirm the dashboard redirects to login.
 6. Repeat with an intentionally wrong phrase and wrong gesture to observe rejection. Do not infer calibrated accuracy from a handful of trials.
 7. Check microphone/camera indicators turn off after capture and after navigating away. Deny each permission once and verify the retry guidance.
@@ -69,7 +69,7 @@ pnpm audit
 
 ## Local runtime
 
-The full Docker stack is available at http://localhost:8080. MongoDB was also bound to loopback for integration tests using `docker-compose.local.yml`. Stop this project's containers without deleting its persisted data:
+When started with Compose, the frontend is served at http://localhost:8080. MongoDB was also bound to loopback for integration tests using `docker-compose.local.yml`. Stop this project's containers without deleting its persisted data:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.local.yml stop

@@ -8,7 +8,7 @@ Do not put credentials, biometric data, exploit details or private logs in publi
 
 ## Boundaries
 
-Required gates, single-use challenges, expiring state and revocable cookies control authentication. Templates use the established cryptography AESGCM implementation. Raw sample retention is unsupported. Local data, weights, secrets and operational records must stay Git-ignored.
+Required gates, single-use challenges, expiring state and revocable cookies control authentication. Templates use the established cryptography AESGCM implementation. The authentication API does not archive raw recordings. Derived replay fingerprints, risk scores and event history have separate [retention rules](docs/privacy.md). Offline research scripts can write sensitive outputs. Local data, weights, secrets and operational records must stay Git-ignored.
 
 Browser landmarks and timing statistics are untrusted. There is no sensor attestation. Face motion and voice indicators do not establish comprehensive presentation-attack resistance. Neural anti-spoofing requires a compatible independently evaluated model. Active fusion is rule-based.
 

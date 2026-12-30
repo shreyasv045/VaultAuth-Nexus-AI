@@ -1,6 +1,6 @@
 # Publication validation — 2026-12-29
 
-Current checks apply to the source prepared for publication. Historical records in the application folder are explicitly historical. Passing tests do not establish biometric accuracy or spoof resistance.
+The table records the original publication checks. See the follow-up below for later runs. Historical records in the application folder are explicitly historical. Passing tests do not establish biometric accuracy or spoof resistance.
 
 | Check | Result | Evidence and limits |
 |---|---|---|
@@ -33,6 +33,12 @@ Current checks apply to the source prepared for publication. Historical records 
 Added repository-level documentation, current architecture/module inventory, API reference, privacy, evaluation and installation guides, contribution/security/third-party notices, and lightweight CI. Preserved the application's directory, dependency pins, lockfile, data volumes and model caches. Display branding changed to VaultAuth Nexus AI; underlying service IDs remain compatible.
 
 Expanded Git/Docker exclusions and corrected stale X1 documentation about face and continuous monitoring. Test settings now clear matching host environment fields before construction: Docker's RESEARCH_ENABLED had contaminated two tests. Application authentication logic was not weakened or redesigned.
+
+## Documentation follow-up
+
+Against application revision [07c5dee](https://github.com/shreyasv045/VaultAuth-Nexus-AI/commit/07c5dee), all 67 backend tests passed with mongomock using the alternate macOS 12 ARM64 wheel of the pinned SciPy 1.15.2 in a temporary directory. The default local SciPy wheel had failed to load. The frontend build passed with the frozen lockfile in Node 22 Alpine after a native Rollup loading failure. Neither check changed dependency pins.
+
+The API reference matched all 37 v2 routes in the generated development schema. Synthetic fixtures exercised one epoch each of gesture and fusion training, checkpoint evaluation, score ablation and both calibration scripts in a temporary copy. These checks cover software execution only. No participant data or deployed checkpoints were produced.
 
 ## Remaining validation
 
